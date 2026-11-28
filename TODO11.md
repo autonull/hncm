@@ -13,10 +13,9 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
   `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2/T2/P1/T1e/RD1 are done. **T3a is open and has a path**: at 10.3M/4k,
-  2 MB gap 0.343, **8 MB gap 0.022** vs a same-size byte LM. The 48 MB run
-  needs ~24k steps (>1 GPU-hour) and OOMs at 4k/batch 32; it is not a quick
-  screen.
+- P2/T2/P1/T1e/RD1 are done. **T3a has a resource path**: event-only
+  training on a shipped pack, 2.0M params/115 s. At 8 MB/5k, total 1.550
+  vs trunk 0.974; event ids 1.027. Next: scale the event model/data.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -90,10 +89,15 @@ install transfer, and two long-standing code tasks.
      **8 MB mixed 1.661 / byte 1.639 (gap 0.022)**. Data closes the
      same-size gap; the trunk is still 0.552 ahead.
    - 48 MB at 4k is not a fair test: it is only 0.68 passes and OOMs at
-     batch 32. A data test must scale steps with data (48 MB needs ~24k
-     steps). That is >1 GPU-hour.
-   - Decision: the next T3a step is a compute trade, not a quick screen.
-     Keep the exact codec/pack product unless that run is funded.
+     batch 32. A data test must scale steps with data.
+   - **Resource path found**: `--events-only --pack <tpack>` trains only
+     pack event ids against the frozen `-q2048` trunk. 2.0M params, 5k
+     steps in 115 s, no OOM.
+   - 8 MB/5k, shipped 1,024-unit pack: coverage 0.686, event **1.027**,
+     literal **0.523**, total **1.550** vs trunk **0.974**. Event bpb
+     trend: 2.12 -> 1.45 -> 1.17 -> 1.03.
+   - Next: scale the event model or event data, not the byte model or a
+     48 MB mixed run. The remaining gap is event prediction.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -178,10 +182,14 @@ both arms on 2 MB. **More data closes the same-size gap**: at 4k,
 mixed **1.661** / byte **1.639** (gap 0.022). The trunk is still 0.552
 ahead.
 
-Next: the 48 MB run needs ~24k steps to reach the same number of passes
-(4) as the 8 MB result. That is >1 GPU-hour and OOMs at batch 32 with the
-full vocabulary. Do not run it as a quick test or report a 48 MB/4k number.
-Keep the exact codec/pack product unless the compute trade is funded.
+The resource blocker is solved: train only event ids against the shipped
+pack and the frozen `-q2048` trunk. This costs 2.0M params and 115 s for
+5k steps, with no OOM and no 48 MB mixed run. At 8 MB/5k the pack covers
+0.686 of bytes; event ids cost 1.027 bpb, literals 0.523, total **1.550**
+vs trunk **0.974**. Event bpb improves 2.12 -> 1.45 -> 1.17 -> 1.03 with
+steps but flattens. The remaining T3a gap is **event prediction**, not
+resources. Next: scale the event model or event data. Do not train the
+byte model or a 48 MB mixed run.
 
 ## 7. Commands
 
@@ -201,8 +209,9 @@ uv run cml literal-lm --d 256 --layers 12 --steps 10000 \
   --no-ablated --tag=budget10k
 uv run cml literal-lm --d 256 --layers 12 --steps 4000 \
   --train-bytes 8000000 --no-ablated --tag=data8m
-# 48 MB needs ~24k steps for the same 4 passes and OOMs at batch 32;
-# do not list it as a screen. Cap vocabulary or fund the long run first.
+uv run cml literal-lm --events-only --pack runs/a02-1024/artifacts/pack.bin \
+  --d 192 --layers 4 --steps 5000 --train-bytes 8000000 \
+  --test-bytes 756752 --tag=pack-events8m-5k
 uv run cml literal-lm --d 192 --layers 4 --steps 1000 \
   --dual --no-byte --tag=screen-dual
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
@@ -230,7 +239,9 @@ uv run cml patch --base B --diff D --expect E
   `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`,
   `LITERAL-LM-t3a-vocab64-d256-l12-s4000.md`, `LITERAL-LM-screen-dual.md`,
   `LITERAL-LM-budget2k.md`, `LITERAL-LM-budget10k-d256-l12-s10000.md`,
-  `LITERAL-LM-data8m-d256-l12-s4000.md`, `TPACK.md`, `TPACK-SCORE.md`,
+  `LITERAL-LM-data8m-d256-l12-s4000.md`,
+  `LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LM-pack-events8m-1k.md`,
+  `LITERAL-LM-events8m-full.md`, `TPACK.md`, `TPACK-SCORE.md`,
   `PACK-PROBE-*.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.

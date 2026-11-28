@@ -13,6 +13,7 @@ import math
 import time
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -43,8 +44,14 @@ def build_vocab(
     max_holes: int = 2,
     min_fixed: int = 16,
     max_fills: int = 0,
+    max_templates: int = 0,
 ) -> tuple[Vocab, dict[tuple[bytes, ...], int]]:
     lib = fillcopy.induce(train, min_fill, min_count, max_n, max_holes, min_fixed)
+    if max_templates > 0:
+        keep = {
+            key for key, _ in sorted(lib.items(), key=lambda kv: -kv[1])[:max_templates]
+        }
+        lib = {key: count for key, count in lib.items() if key in keep}
     tids = {key: i + 3 for i, key in enumerate(sorted(lib))}
     fills: Counter[bytes] = Counter()
     for event in fillcopy.parse(train, lib, min_fill, max_n):
@@ -151,6 +158,122 @@ def total_bits(model: cml.Trunk, ids: torch.Tensor, seq: int, batch: int) -> flo
     return bits
 
 
+def stream_events(
+    data: bytes,
+    vocab: Vocab,
+    lib: dict[tuple[bytes, ...], int],
+    min_fill: int = 16,
+    max_n: int = 10,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Only event tokens; unknown fills are UNK and excluded from the loss."""
+    ids: list[int] = []
+    known: list[bool] = []
+    literal = bytearray(len(data))
+    pos = 0
+    for event in fillcopy.parse(data, lib, min_fill, max_n):
+        if isinstance(event, templates.Lit):
+            literal[pos : pos + len(event.value)] = b"\x01" * len(event.value)
+            pos += len(event.value)
+            continue
+        ids.append(vocab.tids[event.key])
+        known.append(True)
+        j = 0
+        for element in event.key:
+            if element.startswith(b"F"):
+                pos += len(element) - 1
+                continue
+            value = event.fills[j]
+            j += 1
+            if value in vocab.fills:
+                ids.append(vocab.fills[value])
+                known.append(True)
+            else:
+                ids.append(UNK)
+                known.append(False)
+                literal[pos : pos + len(value)] = b"\x01" * len(value)
+            pos += len(value)
+    return (
+        torch.tensor(ids, dtype=torch.long),
+        torch.tensor(known, dtype=torch.bool),
+        torch.tensor(literal, dtype=torch.bool),
+    )
+
+
+def event_loss(model: cml.Trunk, x: torch.Tensor, known: torch.Tensor) -> torch.Tensor:
+    logits = model(x[:, :-1])
+    keep = known[:, 1:].reshape(-1)
+    ce = F.cross_entropy(
+        logits.reshape(-1, logits.size(-1)),
+        x[:, 1:].reshape(-1),
+        reduction="none",
+    )
+    return ce[keep].mean()
+
+
+def train_events(
+    model: cml.Trunk,
+    wins: torch.Tensor,
+    known: torch.Tensor,
+    steps: int,
+    batch: int,
+    lr: float,
+) -> float:
+    opt = torch.optim.AdamW(
+        model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.1
+    )
+    warmup = max(1, min(100, steps // 20))
+    span = max(1, steps - warmup)
+
+    def lr_at(step: int) -> float:
+        if step < warmup:
+            return (step + 1) / warmup
+        p = min(1.0, (step - warmup) / span)
+        return 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * p))
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
+    model.train()
+    started = time.time()
+    for step in range(steps):
+        idx = torch.randint(0, wins.size(0), (batch,))
+        x = wins[idx].cuda(non_blocking=True)
+        k = known[idx].cuda(non_blocking=True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            loss = event_loss(model, x, k)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        sched.step()
+    torch.cuda.synchronize()
+    return time.time() - started
+
+
+def event_bits(
+    model: cml.Trunk,
+    ids: torch.Tensor,
+    known: torch.Tensor,
+    seq: int,
+    batch: int,
+) -> float:
+    seq = max(2, min(seq, ids.numel() - 1))
+    wins = ids.unfold(0, seq + 1, seq).contiguous()
+    kwins = known.unfold(0, seq + 1, seq).contiguous()
+    model.eval()
+    bits = 0.0
+    with torch.no_grad():
+        for x, k in zip(wins.split(batch), kwins.split(batch)):
+            x = x.cuda()
+            logits = model(x[:, :-1])
+            keep = k[:, 1:].reshape(-1)
+            ce = F.cross_entropy(
+                logits.reshape(-1, logits.size(-1)),
+                x[:, 1:].reshape(-1),
+                reduction="none",
+            )
+            bits += float(ce[keep].double().sum()) / math.log(2)
+    return bits
+
+
 class DualTrunk(cml.Trunk):
     """Event softmax on the structural vocab plus a 256-way byte head."""
 
@@ -254,6 +377,219 @@ def dual_bits(
     return bits
 
 
+def run_pack_events(
+    train: bytes,
+    test: bytes,
+    corpus: object,
+    pack_path: Path,
+    d: int,
+    layers: int,
+    heads: int,
+    seq: int,
+    steps: int,
+    batch: int,
+    tag: str,
+) -> int:
+    """Shipped structural pack + trained event model + frozen byte trunk."""
+    import bytecodec
+    import codec as codec_mod
+
+    entries = cml.read_pack(pack_path)
+    units = tuple(e.data for e in entries)
+    lex = codec_mod.Lexicon(units)
+
+    def events(data: bytes) -> tuple[torch.Tensor, torch.Tensor]:
+        parse, _ = codec_mod.greedy_parse(data, lex, 16)
+        ids = []
+        literal = bytearray(len(data))
+        pos = 0
+        for sym in parse:
+            if sym < 0:
+                literal[pos] = 1
+                pos += 1
+                continue
+            ids.append(sym)
+            pos += len(units[sym])
+        return torch.tensor(ids, dtype=torch.long), torch.tensor(
+            literal, dtype=torch.bool
+        )
+
+    tr_ids, _ = events(train)
+    te_ids, te_lit = events(test)
+    if tr_ids.numel() < 2 or te_ids.numel() < 2:
+        raise SystemExit("literal-lm: pack has too few events on this split")
+    seq = max(2, min(seq, tr_ids.numel() - 1, te_ids.numel() - 1))
+    print(
+        f"pack events {len(tr_ids):,} train / {len(te_ids):,} test; "
+        f"{int(te_lit.sum()):,}/{len(test):,} literal bytes",
+        flush=True,
+    )
+    model = cml.Trunk(len(units), d, layers, heads, seq).cuda()
+    wins = cml.windows(tr_ids, seq)
+    known = torch.ones_like(tr_ids, dtype=torch.bool)
+    known = known.unfold(0, seq + 1, seq).contiguous()
+    secs = train_events(model, wins, known, steps, batch, 3e-4)
+    ev = event_bits(
+        model, te_ids, torch.ones_like(te_ids, dtype=torch.bool), seq, batch
+    )
+    trunk = bytecodec.load_model(
+        cml.RUNS / "codec-byte-model-code-756752-d448-l8-q2048" / "model.pt"
+    )
+    costs = bytecodec.literal_bits(bytecodec.FastByteCodec(trunk), test)
+    lit = float(costs[te_lit.numpy()].sum())
+    n = max(len(test), 1)
+    event_bpb = ev / n
+    literal_bpb = lit / n
+    total_bpb = event_bpb + literal_bpb
+    trunk_bpb = float(costs.sum()) / n
+    gain = trunk_bpb - total_bpb
+    coverage = 1 - int(te_lit.sum()) / n
+    lines = [
+        "# Pack events: trained structure on a shipped pack",
+        "",
+        f"- pack `{pack_path}`: {len(units):,} units; code "
+        f"`{corpus.sha[:12]}`, train {len(train):,} B, test {n:,} B",
+        f"- event model d{d} x {layers} layers x {heads} heads, seq {seq}, "
+        f"batch {batch}, {steps} steps",
+        "- bytes: frozen `-q2048` trunk; only pack event ids are trained",
+        "",
+        "| coverage | event bpb | literal bpb | total bpb | trunk bpb | "
+        "params | seconds |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+        f"| {coverage:.3f} | {event_bpb:.4f} | {literal_bpb:.4f} | "
+        f"{total_bpb:.4f} | {trunk_bpb:.4f} | "
+        f"{sum(p.numel() for p in model.parameters()):,} | {secs:.0f} |",
+        "",
+        "## Read",
+        "",
+        f"- total {total_bpb:.4f} bpb vs trunk {trunk_bpb:.4f}: "
+        f"**{gain:+.4f}** (gate +0.03 regression: "
+        f"{'PASS' if gain >= -0.03 else 'MISS'}).",
+        f"- event ids cost {event_bpb:.4f} bpb; literals cost "
+        f"{literal_bpb:.4f} at {int(te_lit.sum()):,}/{n:,} bytes.",
+        "- this trains only the event model; the frozen trunk supplies byte "
+        "fallback and the pack supplies structure, so no 48 MB vocab build.",
+        "",
+        f"Took {secs:.0f} s on one GPU (plus frozen-trunk eval).",
+        "",
+    ]
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / f"LITERAL-LM{tag}.md", text)
+    cml.write_json(
+        cml.REPORTS / f"literal-lm{tag}.json",
+        {
+            "pack": str(pack_path),
+            "units": len(units),
+            "train_bytes": len(train),
+            "test_bytes": n,
+            "coverage": coverage,
+            "event_bpb": event_bpb,
+            "literal_bpb": literal_bpb,
+            "total_bpb": total_bpb,
+            "trunk_bpb": trunk_bpb,
+            "gain": gain,
+            "params": sum(p.numel() for p in model.parameters()),
+            "seconds": secs,
+            "git": cml.git_sha(),
+        },
+    )
+    print(text)
+    return 0
+
+
+def run_events(
+    train: bytes,
+    test: bytes,
+    corpus: object,
+    vocab: Vocab,
+    lib: dict[tuple[bytes, ...], int],
+    d: int,
+    layers: int,
+    heads: int,
+    seq: int,
+    steps: int,
+    batch: int,
+    tag: str,
+) -> int:
+    import bytecodec
+
+    tr_ids, tr_known, _ = stream_events(train, vocab, lib)
+    te_ids, te_known, te_lit = stream_events(test, vocab, lib)
+    seq = max(2, min(seq, tr_ids.numel() - 1, te_ids.numel() - 1))
+    print(
+        f"events {len(tr_ids):,} train / {len(te_ids):,} test tokens; "
+        f"{int(te_lit.sum()):,} literal bytes",
+        flush=True,
+    )
+    model = cml.Trunk(vocab.byte_offset, d, layers, heads, seq).cuda()
+    wins = cml.windows(tr_ids, seq)
+    known = tr_known.unfold(0, seq + 1, seq).contiguous()
+    secs = train_events(model, wins, known, steps, batch, 3e-4)
+    ev = event_bits(model, te_ids, te_known, seq, batch)
+    trunk = bytecodec.load_model(
+        cml.RUNS / "codec-byte-model-code-756752-d448-l8-q2048" / "model.pt"
+    )
+    costs = bytecodec.literal_bits(bytecodec.FastByteCodec(trunk), test)
+    lit = float(costs[te_lit.numpy()].sum())
+    n = max(len(test), 1)
+    event_bpb = ev / n
+    literal_bpb = lit / n
+    total_bpb = event_bpb + literal_bpb
+    trunk_bpb = float(costs.sum()) / n
+    gain = trunk_bpb - total_bpb
+    lines = [
+        "# Event-only structural LM",
+        "",
+        f"- code corpus `{corpus.sha[:12]}`, train {len(train):,} B, "
+        f"held-out {len(test):,} B",
+        f"- {len(lib):,} templates, {len(vocab.fills):,} fills in vocab; "
+        f"{len(tr_ids):,} train / {len(te_ids):,} test event tokens",
+        f"- event model d{d} x {layers} layers x {heads} heads, seq {seq}, "
+        f"batch {batch}, {steps} steps",
+        "- bytes: frozen `-q2048` trunk; only event tokens are trained",
+        "",
+        "| event bpb | literal bpb | total bpb | trunk bpb | params | seconds |",
+        "|---:|---:|---:|---:|---:|---:|",
+        f"| {event_bpb:.4f} | {literal_bpb:.4f} | {total_bpb:.4f} | "
+        f"{trunk_bpb:.4f} | {sum(p.numel() for p in model.parameters()):,} | "
+        f"{secs:.0f} |",
+        "",
+        "## Read",
+        "",
+        f"- total {total_bpb:.4f} bpb vs trunk {trunk_bpb:.4f}: "
+        f"**{gain:+.4f}** (gate +0.03 regression: "
+        f"{'PASS' if gain >= -0.03 else 'MISS'}).",
+        f"- event bytes cost {event_bpb:.4f}; literals cost "
+        f"{literal_bpb:.4f} at {int(te_lit.sum()):,}/{n:,} bytes.",
+        "- this trains only the event model; the frozen trunk supplies byte "
+        "fallback, so the 48 MB case is a training-data trade, not a GPU OOM.",
+        "",
+        f"Took {secs:.0f} s on one GPU (plus frozen-trunk eval).",
+        "",
+    ]
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / f"LITERAL-LM{tag}.md", text)
+    cml.write_json(
+        cml.REPORTS / f"literal-lm{tag}.json",
+        {
+            "train_bytes": len(train),
+            "test_bytes": n,
+            "templates": len(lib),
+            "fills": len(vocab.fills),
+            "event_bpb": event_bpb,
+            "literal_bpb": literal_bpb,
+            "total_bpb": total_bpb,
+            "trunk_bpb": trunk_bpb,
+            "gain": gain,
+            "params": sum(p.numel() for p in model.parameters()),
+            "seconds": secs,
+            "git": cml.git_sha(),
+        },
+    )
+    print(text)
+    return 0
+
+
 def run(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -270,11 +606,22 @@ def run(
     dual: bool = False,
     no_ablated: bool = False,
     only_byte: bool = False,
+    events_only: bool = False,
+    max_templates: int = 0,
+    pack_path: Path | None = None,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
     test = corpus.test[:test_bytes]
-    vocab, lib = build_vocab(train, max_fills=max_fills)
+    if events_only and pack_path is not None:
+        return run_pack_events(
+            train, test, corpus, pack_path, d, layers, heads, seq, steps, batch, tag
+        )
+    vocab, lib = build_vocab(train, max_fills=max_fills, max_templates=max_templates)
+    if events_only:
+        return run_events(
+            train, test, corpus, vocab, lib, d, layers, heads, seq, steps, batch, tag
+        )
     tr_ids, tr_mask = stream(train, vocab, lib, False)
     te_ids, te_mask = stream(test, vocab, lib, False)
     ab_tr_ids, ab_tr_mask = stream(train, vocab, lib, True)

@@ -8854,6 +8854,9 @@ def main(argv: list[str] | None = None) -> int:
     ll.add_argument("--dual", action="store_true")
     ll.add_argument("--no-ablated", action="store_true")
     ll.add_argument("--only-byte", action="store_true")
+    ll.add_argument("--events-only", action="store_true")
+    ll.add_argument("--max-templates", type=int, default=0)
+    ll.add_argument("--pack", type=Path)
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -9300,6 +9303,9 @@ def main(argv: list[str] | None = None) -> int:
             a.dual,
             a.no_ablated,
             a.only_byte,
+            a.events_only,
+            a.max_templates,
+            a.pack,
         )
     if a.cmd == "tpack":
         import tpack
