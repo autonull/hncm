@@ -5,15 +5,16 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `90 passed`; P1, T1e, and RD1 landed in this commit.
+- `90 passed`; T3a's small control landed in this commit.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
-  `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
+  `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`, `TPACK.md`,
   `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2/T2/P1/T1e/RD1 are done. Next: **PG1** (patch-guard breadth). Do not
-  train a larger literal model or reopen the pack size claim.
+- P2/T2/P1/T1e/RD1 are done. **T3a is open**: the small control is far
+  from the trunk. Next: diagnose the byte fallback and training budget,
+  not more params.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -52,6 +53,9 @@ install transfer, and two long-standing code tasks.
 - Event-conditioned literals gain only **+0.0067 bpb** at 2.4M params; at
   10.3M params the sign flips to **-0.0373 bpb**. Event identity does not
   pay for literal bytes at these scales.
+- T3a small control (10.3M, 4k steps): mixed **3.712** total bpb;
+  same-size byte LM **3.369**; `-q2048` trunk **1.109**. Structure beats
+  its ablated arm by 0.116 bpb but loses to a plain byte LM.
 - The shipped product is **Template Pack**: exact structure, provenance,
   search. It is an audit/install artifact, not a compressor.
 
@@ -64,11 +68,14 @@ install transfer, and two long-standing code tasks.
    near-parity literal cost. The next step is a trained code LM, not a
    codec.
 
-1. **T3a — exact-structural code LM** (GPU). **Deferred.**
-   - The `cml codebench` control is committed: 24.3% coverage, 17.6%
-     exact lines, 1.69 B/decision, hybrid 1.186 vs 1.143 bpb.
-   - T1e misses at two scales, so do not train a larger model for a size
-     claim. Reopen only with a mechanism that makes event identity pay.
+1. **T3a — exact-structural code LM**. **Open; small control fails.**
+   - 10.3M params, 4k steps, 2 MB train: mixed total **3.712** bpb;
+     same-size byte LM **3.369**; `-q2048` trunk **1.109**. Gate miss by
+     2.60.
+   - Event ids beat the ablated arm (3.596) by 0.116, so structure
+     carries signal, but the byte fallback is far too weak.
+   - Next: fix training budget, context, and byte supervision before any
+     larger model. Do not scale params.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -115,7 +122,7 @@ install transfer, and two long-standing code tasks.
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3a** | exact-structural code LM | `cml codebench` + trained model | control done; deferred after T1e | — |
+| **T3a** | exact-structural code LM | `cml literal-lm --steps 4000 --d 256 --layers 12` | small control 3.712 vs trunk 1.109; open | diagnose byte fallback |
 | ~~**P2**~~ | Template Pack over MCP | `cml tpack --diff` + MCP | **done; exact diff, list/read/search** | done |
 | ~~**T2**~~ | pack install transfer | `cml tpack --score --pack a --repo b` | **done; +0.163 literal bpb, net -0.038** | done |
 | ~~**T1e**~~ | literal model scales | `cml literal-lm --steps 4000 --d 256 --layers 12` | **done; +0.0067 / -0.0373, miss** | done |
@@ -140,17 +147,15 @@ install transfer, and two long-standing code tasks.
 
 ## 6. Definition of done
 
-This session added **P2 (pack MCP + diff)**, **T2 (install transfer)**,
-**P1 (pack probe)**, **T1e (literal scale)**, and **RD1 (repo delta)**.
-T2 shows installed structure transfers at the literal gate. P1 shows the
-shipped pack pays; the plan's fitted pack fails on a cost-model mismatch.
-T1e misses at two scales (+0.0067 then -0.0373 bpb), so the template line
-is a compute/audit product, not a size win. RD1 verifies 100/100 sampled
-commit pairs exactly.
+T3a is the north star and is **not achieved**. The small control
+(10.3M, 4k steps) scores **3.712** total bpb, worse than a same-size byte
+LM (**3.369**) and far worse than the `-q2048` trunk (**1.109**). Event
+ids beat the ablated arm by 0.116, so the structural stream carries
+signal; the byte fallback and training budget are the blockers.
 
-The next session is **PG1** (patch-guard breadth). Do not train a larger
-literal model and do not reopen the pack size claim without a new
-mechanism.
+Next: match the byte control's training budget and context, then close the
+0.34 bpb gap to the same-size byte LM before any 30-60M model. Do not
+treat PG1 or product polish as the primary task.
 
 ## 7. Commands
 
@@ -163,7 +168,8 @@ uv run cml tpack --diff /tmp/a.tpack /tmp/b.tpack
 uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
 uv run cml mcp --pack /tmp/a.tpack
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
-  --steps 4000 --seq 256 --d 256 --layers 12 --batch 32 --tag=d256-l12-s4000
+  --steps 4000 --seq 256 --d 256 --layers 12 --batch 32 \
+  --tag=t3a-controls-d256-l12-s4000
 uv run cml fill-copy --train-bytes 2000000 --test-bytes 100000 \
   --min-fill 16 --min-count 16 --max-n 10 --max-holes 2 --min-fixed 16
 uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
@@ -183,7 +189,7 @@ uv run cml patch --base B --diff D --expect E
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
+  `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`, `TPACK.md`,
   `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.

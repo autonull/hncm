@@ -1,0 +1,29 @@
+{
+ "rows": [
+  {
+   "arm": "mixed",
+   "literal_bpb": 3.7256439041240483,
+   "total_bpb": 3.7118626653601474,
+   "params": 10301440,
+   "seconds": 135.5
+  },
+  {
+   "arm": "ablated",
+   "literal_bpb": 3.621835011730139,
+   "total_bpb": 3.5957375840013683,
+   "params": 10301440,
+   "seconds": 124.5
+  },
+  {
+   "arm": "byte",
+   "literal_bpb": 3.3694424826955522,
+   "total_bpb": 3.3694424826955522,
+   "params": 9596416,
+   "seconds": 124.7
+  }
+ ],
+ "gain": -0.10380889239390934,
+ "trunk_bpb": 1.1090151020090673,
+ "total_gain": -2.60284756335108,
+ "git": "1cf532fd541bbdf9782cf497b64b04fc868a4026"
+}

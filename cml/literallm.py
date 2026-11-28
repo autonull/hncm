@@ -85,11 +85,15 @@ def stream(
         ids.append(EVENT if ablate else tid)
         is_byte.append(False)
         for value in event.fills:
-            if ablate:
-                ids.append(EVENT)
-            else:
-                ids.append(vocab.fills.get(value, UNK))
+            if not ablate and value in vocab.fills:
+                ids.append(vocab.fills[value])
+                is_byte.append(False)
+                continue
+            ids.append(LIT)
             is_byte.append(False)
+            for byte in value:
+                ids.append(vocab.byte_offset + byte)
+                is_byte.append(True)
     flush()
     return (
         torch.tensor(ids, dtype=torch.long),
@@ -125,6 +129,24 @@ def literal_bits(
     return bits, nbytes
 
 
+def total_bits(model: cml.Trunk, ids: torch.Tensor, seq: int, batch: int) -> float:
+    """Bits for the whole stream: template ids, fill ids, and literal bytes."""
+    wins = ids.unfold(0, seq + 1, seq).contiguous()
+    model.eval()
+    bits = 0.0
+    with torch.no_grad():
+        for x in wins.split(batch):
+            x = x.cuda()
+            logits = model(x[:, :-1])
+            ce = F.cross_entropy(
+                logits.reshape(-1, logits.size(-1)),
+                x[:, 1:].reshape(-1),
+                reduction="none",
+            )
+            bits += float(ce.double().sum()) / math.log(2)
+    return bits
+
+
 def run(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -150,6 +172,12 @@ def run(
         f"mixed {len(tr_ids):,} tokens; test bytes {int(te_mask.sum()):,}",
         flush=True,
     )
+    import bytecodec
+
+    trunk_run = "codec-byte-model-code-756752-d448-l8-q2048"
+    trunk = bytecodec.load_model(cml.RUNS / trunk_run / "model.pt")
+    costs = bytecodec.literal_bits(bytecodec.FastByteCodec(trunk), test)
+    trunk_bpb = float(costs.sum()) / max(len(test), 1)
     rows = []
     for name, ids, mask in (
         ("mixed", tr_ids, tr_mask),
@@ -161,16 +189,36 @@ def run(
         te = te_ids if name == "mixed" else ab_te_ids
         tm = te_mask if name == "mixed" else ab_te_mask
         bits, nbytes = literal_bits(model, te, tm, seq, batch)
+        total = total_bits(model, te, seq, batch)
         rows.append(
             {
                 "arm": name,
                 "literal_bpb": bits / max(nbytes, 1),
+                "total_bpb": total / len(test),
                 "params": sum(p.numel() for p in model.parameters()),
                 "seconds": round(secs, 1),
             }
         )
         print(f"{name}: {rows[-1]}", flush=True)
+    byte_train = torch.tensor(list(train), dtype=torch.long)
+    byte_test = torch.tensor(list(test), dtype=torch.long)
+    byte_model = cml.Trunk(256, d, layers, heads, seq).cuda()
+    byte_secs = cml.train_loop(
+        byte_model, cml.windows(byte_train, seq), steps, batch, 3e-4
+    )
+    byte_total = total_bits(byte_model, byte_test, seq, batch)
+    rows.append(
+        {
+            "arm": "byte",
+            "literal_bpb": byte_total / len(test),
+            "total_bpb": byte_total / len(test),
+            "params": sum(p.numel() for p in byte_model.parameters()),
+            "seconds": round(byte_secs, 1),
+        }
+    )
+    print(f"byte: {rows[-1]}", flush=True)
     gain = rows[1]["literal_bpb"] - rows[0]["literal_bpb"]
+    total_gain = trunk_bpb - rows[0]["total_bpb"]
     text = "\n".join(
         [
             "# Literal LM: event-conditioned byte fallback",
@@ -181,25 +229,25 @@ def run(
             f"{int(te_mask.sum()):,} held-out literal bytes",
             f"- trunk d{d} x {layers} layers x {heads} heads, seq {seq}, "
             f"batch {batch}, {steps} steps",
-            "- mixed: template and fill ids precede each literal run; "
-            "ablated: one EVENT token occupies the same positions",
+            "- mixed: template and fill ids; ablated: one EVENT token and "
+            "byte fallback for every fill",
+            f"- reference trunk `{trunk_run}`: {trunk_bpb:.4f} bpb",
             "",
-            "| arm | literal bpb | params | seconds |",
-            "|---|---:|---:|---:|",
+            "| arm | literal bpb | total bpb | params | seconds |",
+            "|---|---:|---:|---:|---:|",
             *[
                 f"| {r['arm']} | {r['literal_bpb']:.4f} | "
-                f"{r['params']:,} | {r['seconds']} |"
+                f"{r['total_bpb']:.4f} | {r['params']:,} | {r['seconds']} |"
                 for r in rows
             ],
             "",
             "## Read",
             "",
-            f"- event context changes literal bits by **{gain:+.4f} bpb** "
-            f"(positive means the mixed arm is better).",
-            f"- gate: mixed literal bpb at least 0.03 below ablated. "
-            f"{'PASS' if gain >= 0.03 else 'MISS'}.",
-            "- this is a small control model, not the byte trunk; the "
-            "ablation isolates the event identity at equal length and cost.",
+            f"- mixed total bpb vs trunk: **{total_gain:+.4f}** "
+            f"(gate +0.03 regression: {'PASS' if total_gain >= -0.03 else 'MISS'}).",
+            f"- event context changes literal bits by **{gain:+.4f} bpb**.",
+            "- this is a small control model, not the 30-60M T3a run; "
+            "the ablation isolates structural memory at equal size and steps.",
             "",
             f"Took {sum(r['seconds'] for r in rows):.0f} s on one GPU.",
             "",
@@ -208,7 +256,13 @@ def run(
     cml.write_text(cml.REPORTS / f"LITERAL-LM{tag}.md", text)
     cml.write_json(
         cml.REPORTS / f"literal-lm{tag}.json",
-        {"rows": rows, "gain": gain, "git": cml.git_sha()},
+        {
+            "rows": rows,
+            "gain": gain,
+            "trunk_bpb": trunk_bpb,
+            "total_gain": total_gain,
+            "git": cml.git_sha(),
+        },
     )
     print(text)
     return 0
