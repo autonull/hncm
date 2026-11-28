@@ -268,6 +268,7 @@ def run(
     max_fills: int = 0,
     no_byte: bool = False,
     dual: bool = False,
+    no_ablated: bool = False,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
@@ -289,10 +290,10 @@ def run(
     costs = bytecodec.literal_bits(bytecodec.FastByteCodec(trunk), test)
     trunk_bpb = float(costs.sum()) / max(len(test), 1)
     rows = []
-    for name, ids, mask in (
-        ("mixed", tr_ids, tr_mask),
-        ("ablated", ab_tr_ids, ab_tr_mask),
-    ):
+    arms = [("mixed", tr_ids, tr_mask)]
+    if not no_ablated:
+        arms.append(("ablated", ab_tr_ids, ab_tr_mask))
+    for name, ids, mask in arms:
         te = te_ids if name == "mixed" else ab_te_ids
         if dual:
             model = DualTrunk(
@@ -339,7 +340,7 @@ def run(
         print(f"byte: {rows[-1]}", flush=True)
     elif not rows:
         raise SystemExit("literal-lm: no arms to run")
-    gain = rows[1]["literal_bpb"] - rows[0]["literal_bpb"]
+    gain = rows[1]["literal_bpb"] - rows[0]["literal_bpb"] if len(rows) > 1 else 0.0
     total_gain = trunk_bpb - rows[0]["total_bpb"]
     text = "\n".join(
         [
@@ -372,7 +373,9 @@ def run(
             "",
             f"- mixed total bpb vs trunk: **{total_gain:+.4f}** "
             f"(gate +0.03 regression: {'PASS' if total_gain >= -0.03 else 'MISS'}).",
-            f"- event context changes literal bits by **{gain:+.4f} bpb**.",
+            f"- event context changes literal bits by **{gain:+.4f} bpb**."
+            if not no_ablated
+            else "- ablated control skipped.",
             "- this is a small control model, not the 30-60M T3a run; "
             "the ablation isolates structural memory at equal size and steps.",
             "",
