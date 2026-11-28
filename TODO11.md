@@ -13,9 +13,9 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
   `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2/T2/P1/T1e/RD1 are done. **T3a is open**: budget closes the gap at
-  2.4M (2k: 2.968 vs 2.970 byte); 10k at 10.3M overfits both arms.
-  Next: data scale at 10.3M/4k, not more steps or params.
+- P2/T2/P1/T1e/RD1 are done. **T3a is open and has a path**: at 10.3M/4k,
+  2 MB gap 0.343, **8 MB gap 0.022** vs a same-size byte LM. Next: 48 MB
+  at 4k, not params or steps.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -85,8 +85,11 @@ install transfer, and two long-standing code tasks.
      closes with budget.
    - 10k at 10.3M is an **overfit**, not a budget test: mixed 6.680,
      byte 6.621 (40 passes over 2 MB). Do not add steps on this data.
-   - Next: test data scale at 10.3M/4k with 8 MB train, or stop the
-     trained-LM line. Do not add params or heads.
+   - Data scale at 10.3M/4k: 2 MB mixed 3.712 / byte 3.369 (gap 0.343);
+     **8 MB mixed 1.661 / byte 1.639 (gap 0.022)**. Data closes the
+     same-size gap; the trunk is still 0.552 ahead.
+   - Next: full 48 MB train at 4k, then decide whether params are the
+     remaining gap. Do not scale params first.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -165,10 +168,14 @@ T3a is the north star and is **not achieved**:
   **3.790**.
 
 No cheap head or vocabulary fix closes the gap. More training closes it
-at 2.4M (1k: +0.020, 2k: -0.002), but 10k steps at 10.3M overfits both
-arms (mixed 6.680, byte 6.621) on 2 MB. The next test is **more data** at
-10.3M/4k, not more steps, params, or heads. If it misses, stop the
-trained-LM line.
+at 2.4M (1k: +0.020, 2k: -0.002), but 10k steps at 10.3M overfits
+both arms on 2 MB. **More data closes the same-size gap**: at 4k,
+2 MB gives mixed 3.712 / byte 3.369 (gap 0.343), while 8 MB gives
+mixed **1.661** / byte **1.639** (gap 0.022). The trunk is still 0.552
+ahead.
+
+Next: full 48 MB train at 4k, then decide whether params are the
+remaining gap. Do not scale params first.
 
 ## 7. Commands
 
@@ -188,6 +195,8 @@ uv run cml literal-lm --d 256 --layers 12 --steps 10000 \
   --no-ablated --tag=budget10k
 uv run cml literal-lm --d 256 --layers 12 --steps 4000 \
   --train-bytes 8000000 --no-ablated --tag=data8m
+uv run cml literal-lm --d 256 --layers 12 --steps 4000 \
+  --train-bytes 48000000 --no-ablated --tag=data48m
 uv run cml literal-lm --d 192 --layers 4 --steps 1000 \
   --dual --no-byte --tag=screen-dual
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
@@ -215,7 +224,8 @@ uv run cml patch --base B --diff D --expect E
   `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`,
   `LITERAL-LM-t3a-vocab64-d256-l12-s4000.md`, `LITERAL-LM-screen-dual.md`,
   `LITERAL-LM-budget2k.md`, `LITERAL-LM-budget10k-d256-l12-s10000.md`,
-  `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
+  `LITERAL-LM-data8m-d256-l12-s4000.md`, `TPACK.md`, `TPACK-SCORE.md`,
+  `PACK-PROBE-*.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.
