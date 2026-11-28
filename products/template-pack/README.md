@@ -19,6 +19,40 @@ uv run cml tpack --repo path/to/repo --out repo.tpack
 uv run cml tpack --repo path/to/repo --out repo.tpack --search "def "
 ```
 
+## Diff
+
+```bash
+uv run cml tpack --diff a.tpack b.tpack
+```
+
+Reports exact added, removed, and changed template and fill sets. Equal
+packs diff to zero. The report lands in `cml/reports/TPACK-DIFF.md`.
+
+## Install score
+
+```bash
+uv run cml tpack --score --pack a.tpack --repo path/to/repo
+```
+
+Parses repo B with A's templates and fills, and compares the literal cost
+against B's own pack and an empty pack. Reports coverage, exact lines,
+literal bpb, and net bpb at flat fill ids in `cml/reports/TPACK-SCORE.md`.
+
+On the `cml` source (disjoint file split): installed pack +0.163 literal
+bpb over empty, within 0.002 of B's own pack. Net bpb is -0.038 because
+short fills cost more than 21 bits; the pack table is not charged.
+
+## MCP
+
+```bash
+uv run cml mcp --pack repo.tpack
+uv run cml mcp --index repo-index --pack repo.tpack
+```
+
+Resources: `template://` (pack list), `template://<name>`, and the pinned
+`template://<name>@<sha256>`. The `pack_search` tool searches fixed text
+and fills. The five repo tools are unchanged.
+
 ## What it is for
 
 - **Audit**: read the exact repeated shapes in a codebase and where they
@@ -32,5 +66,6 @@ uv run cml tpack --repo path/to/repo --out repo.tpack --search "def "
 ## Current status
 
 Prototype. The pack is JSON, the search is literal, and the table is not
-MDL-pruned per file. The next step is to expose the pack as an MCP
-resource and to add a template-level diff between two versions of a repo.
+MDL-pruned per file. Diff, install score, and MCP resources are shipped.
+A trained code LM and a cross-project install test remain; do not claim a
+net size win until short-fill costs or the fill id budget improve.

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import mcp_server
 import memory
+import tpack
 
 
 def test_mcp_tools(tmp_path: Path) -> None:
@@ -106,6 +107,80 @@ def test_mcp_resources(tmp_path: Path) -> None:
         },
     )
     assert bad["error"]["code"] == -32602
+
+
+def test_mcp_pack_resources(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("def alpha(x):\n    return x\n")
+    pack = tpack.build(tmp_path, min_fill=4, min_count=1, max_n=8)
+    path = tmp_path / "repo.tpack"
+    tpack.save(pack, path)
+    packs = mcp_server.Packs([path])
+
+    listed = mcp_server.handle(
+        None, {"jsonrpc": "2.0", "id": 1, "method": "resources/list"}, packs=packs
+    )
+    uris = {r["uri"] for r in listed["result"]["resources"]}
+    assert uris == {"template://", "template://repo.tpack"}
+
+    tools = mcp_server.handle(
+        None, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, packs=packs
+    )
+    names = {t["name"] for t in tools["result"]["tools"]}
+    assert len(mcp_server.TOOLS) == 5
+    assert names == {t["name"] for t in mcp_server.TOOLS} | {"pack_search"}
+
+    read = mcp_server.handle(
+        None,
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "resources/read",
+            "params": {"uri": "template://repo.tpack"},
+        },
+        packs=packs,
+    )
+    text = read["result"]["contents"][0]["text"]
+    assert json.loads(text)["templates"]
+
+    sha = tpack.digest(path)
+    pinned = mcp_server.handle(
+        None,
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "resources/read",
+            "params": {"uri": f"template://repo.tpack@{sha}"},
+        },
+        packs=packs,
+    )
+    assert pinned["result"]["contents"][0]["text"] == text
+
+    bad = mcp_server.handle(
+        None,
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "resources/read",
+            "params": {"uri": "template://repo.tpack@" + "0" * 64},
+        },
+        packs=packs,
+    )
+    assert bad["error"]["code"] == -32602
+
+    search = mcp_server.handle(
+        None,
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "pack_search",
+                "arguments": {"pack": "repo.tpack", "query": "def"},
+            },
+        },
+        packs=packs,
+    )
+    assert "template" in search["result"]["content"][0]["text"]
 
 
 def test_mcp_global_ranges(tmp_path: Path) -> None:

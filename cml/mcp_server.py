@@ -2,6 +2,8 @@
 
 Tools: repo_files, repo_search, repo_read, repo_versions, repo_diff.
 Resources: every file as `repo://<path>` (latest) or `repo://<path>@<n>`.
+With `--pack`, also serves Template Packs as `template://<name>`
+(pinned version `template://<name>@<sha256>`) plus `pack_search`.
 Every read decodes the exact chain and checks its SHA; search is exact text.
 Run: `uv run cml mcp --index <repo-index>`.
 """
@@ -16,6 +18,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 import memory
+import tpack
 
 PROTOCOL = "2024-11-05"
 TOOLS = [
@@ -71,6 +74,64 @@ TOOLS = [
         },
     },
 ]
+
+
+PACK_TOOLS = [
+    {
+        "name": "pack_search",
+        "description": "Exact search over the fixed text and fills of a Template Pack.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack": {"type": "string"},
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "default": 20},
+            },
+            "required": ["pack", "query"],
+        },
+    },
+]
+
+
+class Packs:
+    def __init__(self, paths: list[Path]):
+        self.paths = {}
+        for path in paths:
+            if path.name in self.paths:
+                raise SystemExit(f"mcp: duplicate pack name {path.name}")
+            self.paths[path.name] = path
+        self._packs = {}
+
+    def pack(self, name: str) -> dict:
+        if name not in self._packs:
+            self._packs[name] = tpack.load(self.paths[name])
+        return self._packs[name]
+
+    def resolve(self, name: str, version: str = "") -> tuple[dict, str]:
+        if name not in self.paths:
+            raise KeyError(name)
+        sha = tpack.digest(self.paths[name])
+        if version and version != sha:
+            raise ValueError(f"pack {name}: hash {version} != {sha}")
+        return self.pack(name), sha
+
+    def listing(self) -> str:
+        rows = [
+            {
+                "name": name,
+                "uri": _pack_uri(name),
+                "sha256": tpack.digest(path),
+                "bytes": path.stat().st_size,
+                "files": self.pack(name)["files"],
+                "templates": len(self.pack(name)["templates"]),
+                "fills": len(self.pack(name)["fills"]),
+            }
+            for name, path in sorted(self.paths.items())
+        ]
+        return json.dumps(rows, indent=1)
+
+    def search(self, name: str, query: bytes, limit: int = 20) -> list[dict]:
+        return tpack.search(self.pack(name), query, limit)
 
 
 class Index:
@@ -153,6 +214,10 @@ def _uri(path: str) -> str:
     return "repo://" + quote(path, safe="/")
 
 
+def _pack_uri(name: str) -> str:
+    return "template://" + quote(name, safe="")
+
+
 def _parse_uri(uri: str) -> tuple[str, int]:
     if not uri.startswith("repo://"):
         raise ValueError(f"resource uri: {uri!r}")
@@ -163,9 +228,20 @@ def _parse_uri(uri: str) -> tuple[str, int]:
     return rest, -1
 
 
-def resources(index: Index) -> dict:
-    return {
-        "resources": [
+def _parse_pack_uri(uri: str) -> tuple[str, str]:
+    if not uri.startswith("template://"):
+        raise ValueError(f"resource uri: {uri!r}")
+    rest = unquote(uri[len("template://") :])
+    name, sep, version = rest.rpartition("@")
+    if sep and len(version) == 64 and all(c in "0123456789abcdef" for c in version):
+        return name, version
+    return rest, ""
+
+
+def resources(index: Index | None, packs: Packs | None = None) -> dict:
+    out = []
+    if index is not None:
+        out += [
             {
                 "uri": _uri(path),
                 "name": path,
@@ -177,29 +253,91 @@ def resources(index: Index) -> dict:
             }
             for path in sorted(index.rows)
         ]
-    }
+    if packs is not None:
+        out.append(
+            {
+                "uri": "template://",
+                "name": "packs",
+                "mimeType": "application/json",
+                "description": "List the installed Template Packs with digests.",
+            }
+        )
+        out += [
+            {
+                "uri": _pack_uri(name),
+                "name": name,
+                "mimeType": "application/json",
+                "description": (
+                    f"Template Pack {name}: "
+                    f"{len(packs.pack(name)['templates'])} templates"
+                ),
+            }
+            for name in sorted(packs.paths)
+        ]
+    return {"resources": out}
 
 
-def resource_templates() -> dict:
-    return {
-        "resourceTemplates": [
+def resource_templates(index: Index | None, packs: Packs | None = None) -> dict:
+    out = []
+    if index is not None:
+        out.append(
             {
                 "uriTemplate": "repo://{path}@{version}",
                 "name": "repo-file-version",
                 "mimeType": "text/plain",
                 "description": "One exact version of a file, checked by SHA-256.",
             }
-        ]
-    }
+        )
+    if packs is not None:
+        out.append(
+            {
+                "uriTemplate": "template://{path}@{hash}",
+                "name": "template-pack-version",
+                "mimeType": "application/json",
+                "description": "One exact Template Pack pinned by SHA-256.",
+            }
+        )
+    return {"resourceTemplates": out}
 
 
-def read_resource(index: Index, uri: str) -> dict:
+def read_resource(index: Index | None, uri: str, packs: Packs | None = None) -> dict:
+    if uri.startswith("template://"):
+        if packs is None:
+            raise ValueError("no Template Packs loaded")
+        name, version = _parse_pack_uri(uri)
+        if not name:
+            text = packs.listing()
+        else:
+            pack, _ = packs.resolve(name, version)
+            text = json.dumps(pack, separators=(",", ":"))
+        return {
+            "contents": [{"uri": uri, "mimeType": "application/json", "text": text}]
+        }
+    if index is None:
+        raise ValueError("no repo index loaded")
     path, version = _parse_uri(uri)
     text = index.version(path, version).decode("utf-8", "replace")
     return {"contents": [{"uri": uri, "mimeType": "text/plain", "text": text}]}
 
 
-def call(index: Index, name: str, args: dict) -> dict:
+def call(
+    index: Index | None, name: str, args: dict, packs: Packs | None = None
+) -> dict:
+    if name == "pack_search":
+        if packs is None:
+            return _text("pack_search: no Template Packs loaded", True)
+        pack_name = str(args.get("pack", ""))
+        query = str(args.get("query", ""))
+        if not query:
+            return _text("pack_search: empty query", True)
+        limit = max(1, min(int(args.get("limit", 20)), 200))
+        try:
+            hits = packs.search(pack_name, query.encode(), limit)
+        except KeyError:
+            return _text(f"pack_search: unknown pack {pack_name!r}", True)
+        return _text(json.dumps(hits, indent=1) if hits else f"no hit for {query!r}")
+    if index is None:
+        return _text(f"{name}: no repo index loaded", True)
     if name == "repo_files":
         return _text("\n".join(sorted(index.rows)))
     if name == "repo_search":
@@ -251,7 +389,7 @@ def call(index: Index, name: str, args: dict) -> dict:
     return _text(f"unknown tool: {name}", True)
 
 
-def handle(index: Index, req: dict) -> dict | None:
+def handle(index: Index | None, req: dict, packs: Packs | None = None) -> dict | None:
     method = req.get("method")
     rid = req.get("id")
     if method == "initialize":
@@ -268,19 +406,20 @@ def handle(index: Index, req: dict) -> dict | None:
             },
         }
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}}
+        tools = list(TOOLS) + (PACK_TOOLS if packs is not None else [])
+        return {"jsonrpc": "2.0", "id": rid, "result": {"tools": tools}}
     if method == "resources/list":
-        return {"jsonrpc": "2.0", "id": rid, "result": resources(index)}
+        return {"jsonrpc": "2.0", "id": rid, "result": resources(index, packs)}
     if method == "resources/templates/list":
         return {
             "jsonrpc": "2.0",
             "id": rid,
-            "result": resource_templates(),
+            "result": resource_templates(index, packs),
         }
     if method == "resources/read":
         params = req.get("params") or {}
         try:
-            result = read_resource(index, str(params.get("uri", "")))
+            result = read_resource(index, str(params.get("uri", "")), packs)
         except (KeyError, ValueError) as exc:
             return {
                 "jsonrpc": "2.0",
@@ -291,7 +430,9 @@ def handle(index: Index, req: dict) -> dict | None:
     if method == "tools/call":
         params = req.get("params") or {}
         try:
-            result = call(index, params.get("name", ""), params.get("arguments") or {})
+            result = call(
+                index, params.get("name", ""), params.get("arguments") or {}, packs
+            )
         except (KeyError, ValueError) as exc:
             result = _text(f"{type(exc).__name__}: {exc}", True)
         return {"jsonrpc": "2.0", "id": rid, "result": result}
@@ -306,9 +447,17 @@ def handle(index: Index, req: dict) -> dict | None:
     }
 
 
-def run(index_dir: Path) -> int:
-    index = Index(index_dir)
-    print(f"repo-memory MCP: {len(index.rows)} files", file=sys.stderr, flush=True)
+def run(index_dir: Path | None, pack_paths: list[Path] | None = None) -> int:
+    index = Index(index_dir) if index_dir is not None else None
+    packs = Packs(pack_paths) if pack_paths else None
+    if index is None and packs is None:
+        raise SystemExit("mcp: pass --index or --pack")
+    parts = []
+    if index is not None:
+        parts.append(f"{len(index.rows)} files")
+    if packs is not None:
+        parts.append(f"{len(packs.paths)} packs")
+    print(f"repo-memory MCP: {', '.join(parts)}", file=sys.stderr, flush=True)
     out = sys.stdout
     for line in sys.stdin:
         body = line
@@ -322,7 +471,7 @@ def run(index_dir: Path) -> int:
             req = json.loads(body)
         except json.JSONDecodeError:
             continue
-        resp = handle(index, req)
+        resp = handle(index, req, packs)
         if resp is not None:
             out.write(json.dumps(resp) + "\n")
             out.flush()

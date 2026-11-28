@@ -1,3 +1,7 @@
+import base64
+
+import fillcopy
+import templates
 import tpack
 
 
@@ -12,3 +16,42 @@ def test_pack_build_save_search(tmp_path) -> None:
     loaded = tpack.load(out)
     hits = tpack.search(loaded, b"def")
     assert hits
+
+
+def test_pack_diff(tmp_path) -> None:
+
+    def row(text: bytes, count: int) -> dict:
+        return {
+            "key": [{"f": base64.b64encode(text).decode("ascii")}],
+            "count": count,
+            "files": [],
+        }
+
+    a = {"templates": [row(b"def ", 1)], "fills": [{"value": "x", "count": 1}]}
+    b = {
+        "templates": [row(b"def ", 2), row(b"while ", 1)],
+        "fills": [{"value": "x", "count": 2}, {"value": "y", "count": 1}],
+    }
+    d = tpack.diff(a, b)
+    assert [r["key"] for r in d["added"]] == [row(b"while ", 1)["key"]]
+    assert not d["removed"]
+    assert len(d["changed"]) == 1
+    assert d["changed"][0]["before"]["count"] == 1
+    assert d["changed"][0]["after"]["count"] == 2
+    assert [r["value"] for r in d["fills_added"]] == ["y"]
+    assert d["fills_changed"][0]["after"]["value"] == "x"
+
+    path = tmp_path / "x.tpack"
+    tpack.save(b, path)
+    assert len(tpack.digest(path)) == 64
+
+
+def test_pack_lib_parses(tmp_path) -> None:
+    source = "def alpha(self, x):\n    return self.value + x\n"
+    (tmp_path / "a.py").write_text(source * 2)
+    pack = tpack.build(tmp_path, min_fill=4, min_count=1, max_n=8)
+    lib = tpack.lib_from_pack(pack)
+    assert lib
+    assert all(key[0].startswith((b"F", b"H")) for key in lib)
+    events = fillcopy.parse(source.encode(), lib, 4, 8)
+    assert any(isinstance(event, templates.Hit) for event in events)

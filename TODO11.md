@@ -5,14 +5,14 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `85 passed`; last code commit `db2d3d7`.
+- `89 passed`; P2 and T2 landed in this commit.
 - Run `cd cml && uv run pytest tests` before touching anything.
-- Read, in order: `TODO10.md` §2 (copy/template results), `cml/reports/
-  FILL-COPY.md`, `LITERAL-LM.md`, `TPACK.md`, and
+- Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
+  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- First task: **T3a, the exact-structural code LM** (GPU, 1-2 days).
-  P2 (Template Pack MCP + diff) follows.
+- P2 and T2 are done (§3). Next: **P1**, then RD1/PG1 on CPU. T3a/T1e
+  need GPU runs; start from the small control, never a large run.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -62,29 +62,28 @@ install transfer, and two long-standing code tasks.
    near-parity literal cost. The next step is a trained code LM, not a
    codec.
 
-1. **T3a — exact-structural code LM** (GPU, 1-2 days).
-   - Train a 30-60M byte model with a template/fill interface and a byte
-     fallback; compare with the `-q2048` trunk on held-out files.
-   - Gate: ≤0.03 bpb regression, ≥15% fully exact held-out lines, ≥2x
-     bytes/decision, pack install ≥0.15 bpb, table ≤5% of repo bytes.
-   - Start from `cml/codebench.py` + `cml/literallm.py`; the codebench
-     numbers are the control.
-2. **P2 — Template Pack MCP + diff** (CPU, 1 day).
-   - Expose each pack as `template://path` and a `template://{path}@{hash}`
-     version template; add a pack list/search resource.
-   - Add `cml tpack --diff a.tpack b.tpack`. Gate: exact added/removed/
-     changed template sets; MCP client lists and reads resources.
-   - Files: `cml/tpack.py`, `cml/mcp_server.py`, `tests/test_tpack.py`,
-     `tests/test_mcp.py`. Keep the five repo tools unchanged.
-3. **T2 — install transfer** (GPU, 1 day).
-   - Build a pack on repo A; parse repo B with A's templates/fills.
-   - Compare literal bpb against B's own pack and empty. Gate: ≥0.15 bpb
-     from installation alone; parse exact.
-   - Planned CLI: `cml tpack --score --pack a.tpack --repo b`.
-4. **T1e — literal scale** (GPU, 1 day), only if T2 shows transfer.
-   - Mixed vs ablated at 8M/12 layers/4k steps. Gate: +0.03 bpb.
-   - If two scales miss, stop the size claim and keep the pack product.
-5. **P1 — pack-doctor end to end** (3 h).
+1. **T3a — exact-structural code LM** (GPU, 1-2 days). **Partial.**
+   - The `cml codebench` control is committed: 24.3% coverage, 17.6%
+     exact lines, 1.69 B/decision, hybrid 1.186 vs 1.143 bpb.
+   - The trained model is not run. Start at the smallest size that can
+     test the gate; do not open a large run first.
+2. **P2 — Template Pack MCP + diff**. **Done.**
+   - `cml tpack --diff` reports exact added/removed/changed template and
+     fill sets; two equal packs diff to zero.
+   - `cml mcp --pack` serves `template://` (list), `template://<name>`,
+     and `template://<name>@<sha256>`; adds `pack_search`. The five repo
+     tools are unchanged.
+3. **T2 — install transfer**. **Done; literal gate passes.**
+   - Within-repo disjoint split: A (16 files, 0.48 MB) builds the pack;
+     B has 12 train and 6 held-out test files.
+   - Literal bpb: empty 1.078, B own 0.917, A installed 0.915.
+   - Install gain +0.163 bpb (gate 0.15); install is within 0.002 of B's
+     own pack. Net bpb is -0.038 at flat 21-bit fill ids: short fills do
+     not pay, the structure does.
+   - Not yet a cross-project test; the pack table is not charged.
+4. **T1e — literal scale** (GPU), allowed by T2. Small scale only:
+   2.4M -> 8M params, mixed vs ablated at 4k steps. Gate +0.03 bpb.
+5. **P1 — pack-doctor end to end** (3 h). **Next.**
    - `cml pack fit` the shipped counted pack, then price the held-out
      test. Note: `memory-probe --oracle` uses a corpus lexicon, not the
      fitted pack; add a pack-probe path before claiming the gate.
@@ -100,10 +99,10 @@ install transfer, and two long-standing code tasks.
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3a** | exact-structural code LM | `cml codebench` + trained model | ≤0.03 bpb, ≥15% exact lines, ≥2x | 1 GPU-day |
-| **P2** | Template Pack over MCP | `cml tpack --diff` + MCP | list/read + exact diff | 1 CPU-day |
-| **T2** | pack install transfer | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | 1 GPU-day |
-| **T1e** | literal model scales | `cml literal-lm --steps 4000 --d 384` | +0.03 bpb vs ablated | 1 GPU-day |
+| **T3a** | exact-structural code LM | `cml codebench` + trained model | control done; model not run | small GPU run |
+| ~~**P2**~~ | Template Pack over MCP | `cml tpack --diff` + MCP | **done; exact diff, list/read/search** | done |
+| ~~**T2**~~ | pack install transfer | `cml tpack --score --pack a --repo b` | **done; +0.163 literal bpb, net -0.038** | done |
+| **T1e** | literal model scales | `cml literal-lm --steps 4000 --d 384` | +0.03 bpb vs ablated | small GPU run |
 | **P1** | fitted pack pays | `cml pack fit` + pack probe | positive net | 3 h |
 | **RD1** | multi-file repo delta | `cml repo-delta --repo --path` | 100 pairs apply+verify | 1 CPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
@@ -125,13 +124,14 @@ install transfer, and two long-standing code tasks.
 
 ## 6. Definition of done
 
-This session shipped **T0/T1a/T1b/T1c/T1d + Template Pack** and closed the
-copy-head line. The exact codec is at blob parity; the pack is a working
-product. The next session is **P2**, then **T2**; P1/RD1/PG1 remain.
+This session added **P2 (pack MCP + diff)** and **T2 (install transfer)**.
+The exact memory suite and the pack product stay green. T2 shows that
+installed structure transfers across disjoint files at the literal gate;
+it does not show a net size win at flat fill costs.
 
-If T2 and T1e both miss, record the template line as a compute/audit
-product, not a size win, and keep the exact memory suite as the main
-product.
+The next session is **P1**, then RD1/PG1. T3a needs a small trained-model
+run; T1e is allowed but only at 2.4M -> 8M. If both miss, record the
+template line as a compute/audit product, not a size win.
 
 ## 7. Commands
 
@@ -140,7 +140,9 @@ cd cml
 uv run pytest tests
 uv run cml codebench --repo /home/me/hncm/cml --max-bytes 2000000
 uv run cml tpack --repo /home/me/hncm/cml --out /tmp/cml.tpack --search "def "
-uv run cml tpack --diff /tmp/a.tpack /tmp/b.tpack        # P2, to add
+uv run cml tpack --diff /tmp/a.tpack /tmp/b.tpack
+uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
+uv run cml mcp --pack /tmp/a.tpack
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
   --steps 2000 --seq 256 --d 192 --layers 4 --batch 32
 uv run cml fill-copy --train-bytes 2000000 --test-bytes 100000 \
@@ -159,7 +161,7 @@ uv run cml patch --base B --diff D --expect E
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `TPACK.md`.
+  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.

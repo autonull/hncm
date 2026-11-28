@@ -45,10 +45,14 @@ def measure(
     min_count: int = 3,
     max_n: int = 6,
     use_trunk: bool = True,
+    lib: dict[tuple[bytes, ...], int] | None = None,
+    pack_fills: set[bytes] | None = None,
+    costs=None,
 ) -> dict:
     train_data = b"\n".join(p.read_bytes() for p in train)
     test_data = b"\n".join(p.read_bytes() for p in test)
-    lib = fillcopy.induce(train_data, min_fill, min_count, max_n)
+    if lib is None:
+        lib = fillcopy.induce(train_data, min_fill, min_count, max_n)
     events = fillcopy.parse(test_data, lib, min_fill, max_n)
     n = len(test_data)
     covered = bytearray(n)
@@ -83,7 +87,11 @@ def measure(
                 local_n += 1
                 covered[pos : pos + len(value)] = b"\x01" * len(value)
                 struct += len(value)
-            elif train_data.find(value) >= 0:
+            elif (
+                value in pack_fills
+                if pack_fills is not None
+                else train_data.find(value) >= 0
+            ):
                 fill_pack += len(value)
                 pack_n += 1
                 covered[pos : pos + len(value)] = b"\x01" * len(value)
@@ -101,12 +109,12 @@ def measure(
         if all(covered[at:end]):
             exact += 1
         at = end
-    costs = None
-    if use_trunk:
+    if costs is None and use_trunk:
         import bytecodec
 
         model = bytecodec.load_model(cml.RUNS / TRUNK / "model.pt")
         costs = bytecodec.literal_bits(bytecodec.FastByteCodec(model), test_data)
+    if costs is not None:
         trunk_bpb = float(costs.sum()) / n
     else:
         trunk_bpb = 0.0
@@ -143,6 +151,7 @@ def measure(
         "decisions_per_byte": decisions / n,
         "bytes_per_decision": n / max(decisions, 1),
         "trunk_bpb": trunk_bpb,
+        "literal_bpb": literal_bits / n,
         "pack_bpb": pack_bpb,
     }
 

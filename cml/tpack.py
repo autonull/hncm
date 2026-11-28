@@ -8,7 +8,9 @@ artifact; it is a structural memory for audit, search, and install.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -128,6 +130,50 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def lib_from_pack(pack: dict) -> dict[tuple[bytes, ...], int]:
+    def key(row: dict) -> tuple[bytes, ...]:
+        return tuple(b"F" + _dec(e) if "f" in e else _dec(e) for e in row["key"])
+
+    return {key(row): row["count"] for row in pack["templates"]}
+
+
+def fills_from_pack(pack: dict) -> set[bytes]:
+    return {row["value"].encode("latin-1") for row in pack["fills"]}
+
+
+def _key_id(row: dict) -> str:
+    return json.dumps(row["key"], sort_keys=True, separators=(",", ":"))
+
+
+def diff(a: dict, b: dict) -> dict:
+    """Exact set diff: template keys and fill values, with count changes."""
+    before = {_key_id(row): row for row in a["templates"]}
+    after = {_key_id(row): row for row in b["templates"]}
+    fills_before = {row["value"]: row for row in a["fills"]}
+    fills_after = {row["value"]: row for row in b["fills"]}
+    return {
+        "added": [after[i] for i in after.keys() - before.keys()],
+        "removed": [before[i] for i in before.keys() - after.keys()],
+        "changed": [
+            {"before": before[i], "after": after[i]}
+            for i in before.keys() & after.keys()
+            if (before[i]["count"], before[i]["files"])
+            != (after[i]["count"], after[i]["files"])
+        ],
+        "fills_added": [fills_after[v] for v in fills_after.keys() - fills_before],
+        "fills_removed": [fills_before[v] for v in fills_before.keys() - fills_after],
+        "fills_changed": [
+            {"before": fills_before[v], "after": fills_after[v]}
+            for v in fills_before.keys() & fills_after.keys()
+            if fills_before[v]["count"] != fills_after[v]["count"]
+        ],
+    }
+
+
 def search(pack: dict, query: bytes, limit: int = 20) -> list[dict]:
     hits = []
     for row in pack["templates"]:
@@ -136,7 +182,7 @@ def search(pack: dict, query: bytes, limit: int = 20) -> list[dict]:
             hits.append(
                 {
                     "kind": "template",
-                    "text": fixed[:160],
+                    "text": fixed[:160].decode("utf-8", "replace"),
                     "count": row["count"],
                     "files": row["files"],
                 }
@@ -149,7 +195,7 @@ def search(pack: dict, query: bytes, limit: int = 20) -> list[dict]:
             hits.append(
                 {
                     "kind": "fill",
-                    "text": value[:160],
+                    "text": value[:160].decode("utf-8", "replace"),
                     "count": row["count"],
                     "files": [],
                 }
@@ -157,6 +203,191 @@ def search(pack: dict, query: bytes, limit: int = 20) -> list[dict]:
         if len(hits) >= limit:
             break
     return hits[:limit]
+
+
+def run_diff(a_path: Path, b_path: Path) -> int:
+    a = load(a_path)
+    b = load(b_path)
+    d = diff(a, b)
+    lines = [
+        "# Template Pack diff",
+        "",
+        f"- A `{a_path}`: {len(a['templates']):,} templates, "
+        f"{len(a['fills']):,} fills, sha256 `{digest(a_path)[:16]}`",
+        f"- B `{b_path}`: {len(b['templates']):,} templates, "
+        f"{len(b['fills']):,} fills, sha256 `{digest(b_path)[:16]}`",
+        "",
+        "| kind | added | removed | changed |",
+        "|---|---:|---:|---:|",
+        f"| template | {len(d['added'])} | {len(d['removed'])} | {len(d['changed'])} |",
+        f"| fill | {len(d['fills_added'])} | {len(d['fills_removed'])} | "
+        f"{len(d['fills_changed'])} |",
+        "",
+    ]
+    for title, rows, render in [
+        ("Added templates", d["added"], lambda r: _show(r["key"])),
+        ("Removed templates", d["removed"], lambda r: _show(r["key"])),
+        (
+            "Changed templates",
+            d["changed"],
+            lambda r: (
+                f"{_show(r['after']['key'])} "
+                f"({r['before']['count']} -> {r['after']['count']})"
+            ),
+        ),
+        ("Added fills", d["fills_added"], lambda r: r["value"]),
+        ("Removed fills", d["fills_removed"], lambda r: r["value"]),
+        (
+            "Changed fills",
+            d["fills_changed"],
+            lambda r: (
+                f"{r['after']['value']} "
+                f"({r['before']['count']} -> {r['after']['count']})"
+            ),
+        ),
+    ]:
+        lines += [f"## {title}", ""]
+        if not rows:
+            lines += ["- none", ""]
+            continue
+        for row in rows[:20]:
+            text = render(row).replace("\n", "\\n")[:120]
+            lines.append(f"- `{text}`")
+        if len(rows) > 20:
+            lines.append(f"- ... {len(rows) - 20} more")
+        lines.append("")
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / "TPACK-DIFF.md", text)
+    cml.write_json(
+        cml.REPORTS / "tpack-diff.json",
+        {
+            "a": str(a_path),
+            "b": str(b_path),
+            "a_sha256": digest(a_path),
+            "b_sha256": digest(b_path),
+            "summary": {
+                "templates": {
+                    "added": len(d["added"]),
+                    "removed": len(d["removed"]),
+                    "changed": len(d["changed"]),
+                },
+                "fills": {
+                    "added": len(d["fills_added"]),
+                    "removed": len(d["fills_removed"]),
+                    "changed": len(d["fills_changed"]),
+                },
+            },
+            "diff": d,
+        },
+    )
+    print(text)
+    return 0
+
+
+def run_score(pack_path: Path, repo: Path, max_bytes: int = 2_000_000) -> int:
+    import codebench
+
+    pack = load(pack_path)
+    lib = lib_from_pack(pack)
+    fills = fills_from_pack(pack)
+    files = [
+        path
+        for path in sorted(repo.rglob("*.py"))
+        if ".venv" not in path.parts and "__pycache__" not in path.parts
+    ]
+    if len(files) < 6:
+        raise SystemExit(f"tpack score: need at least 6 .py files under {repo}")
+
+    def crc(path: Path) -> int:
+        return zlib.crc32(str(path.relative_to(repo)).encode())
+
+    a_files = [p for p in files if crc(p) % 2 == 0]
+    b_files = [p for p in files if crc(p) % 2 == 1]
+    b_test = b_files[::3] or b_files[-1:]
+    b_train = [p for p in b_files if p not in b_test]
+    a_train: list[Path] = []
+    total = 0
+    for path in a_files:
+        total += path.stat().st_size
+        if total > max_bytes:
+            break
+        a_train.append(path)
+    a_data = b"\n".join(p.read_bytes() for p in a_train)
+    b_train_data = b"\n".join(p.read_bytes() for p in b_train)
+    test_data = b"\n".join(p.read_bytes() for p in b_test)
+
+    import bytecodec
+
+    model = bytecodec.load_model(cml.RUNS / codebench.TRUNK / "model.pt")
+    costs = bytecodec.literal_bits(bytecodec.FastByteCodec(model), test_data)
+    own_lib = fillcopy.induce(b_train_data, 8, 3, 6)
+    arms = {
+        "empty": codebench.measure(b_train, b_test, repo, lib={}, costs=costs),
+        "own": codebench.measure(b_train, b_test, repo, lib=own_lib, costs=costs),
+        "install": codebench.measure(
+            b_train,
+            b_test,
+            repo,
+            lib=lib,
+            pack_fills=fills,
+            costs=costs,
+        ),
+    }
+    gain = arms["empty"]["literal_bpb"] - arms["install"]["literal_bpb"]
+    own_gain = arms["empty"]["literal_bpb"] - arms["own"]["literal_bpb"]
+    net = arms["empty"]["pack_bpb"] - arms["install"]["pack_bpb"]
+    lines = [
+        "# Pack install transfer",
+        "",
+        f"- installed pack `{pack_path}` (sha256 `{digest(pack_path)[:16]}`): "
+        f"{len(lib):,} templates, {len(fills):,} fills",
+        f"- repo `{repo}`: A {len(a_train)} files/{len(a_data):,} B (pack source); "
+        f"B train {len(b_train)} files/{len(b_train_data):,} B, "
+        f"B test {len(b_test)} files/{len(test_data):,} B",
+        "- scores: frozen trunk literal bits; the pack table is not charged.",
+        "",
+        "| arm | coverage | exact lines | literal share | literal bpb | "
+        "decisions/B | net bpb |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name in ("empty", "own", "install"):
+        row = arms[name]
+        lines.append(
+            f"| {name} | {row['coverage']:.3f} | {row['exact_lines']:.3f} | "
+            f"{row['literal_share']:.3f} | {row['literal_bpb']:.3f} | "
+            f"{row['decisions_per_byte']:.3f} | {row['pack_bpb']:.3f} |"
+        )
+    lines += [
+        "",
+        f"- install literal gain vs empty: **{gain:+.3f} bpb** "
+        f"(gate >= 0.15: {'pass' if gain >= 0.15 else 'miss'})",
+        f"- B's own pack literal gain: {own_gain:+.3f} bpb",
+        f"- install vs B's own pack: {gain - own_gain:+.3f} bpb",
+        f"- net bpb after flat fill costs: {net:+.3f} bpb (negative for short fills)",
+        "",
+    ]
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / "TPACK-SCORE.md", text)
+    cml.write_json(
+        cml.REPORTS / "tpack-score.json",
+        {
+            "pack": str(pack_path),
+            "pack_sha256": digest(pack_path),
+            "repo": str(repo),
+            "a_files": len(a_train),
+            "a_bytes": len(a_data),
+            "b_train_files": len(b_train),
+            "b_test_files": len(b_test),
+            "test_bytes": len(test_data),
+            "arms": arms,
+            "gain_vs_empty": gain,
+            "own_gain": own_gain,
+            "gain_vs_own": gain - own_gain,
+            "net_bpb": net,
+        },
+    )
+    print(text)
+    return 0
 
 
 def run(
@@ -167,7 +398,13 @@ def run(
     min_count: int = 3,
     max_n: int = 6,
     max_bytes: int = 2_000_000,
+    diff_paths: tuple[Path, Path] | None = None,
+    score_pack: Path | None = None,
 ) -> int:
+    if diff_paths is not None:
+        return run_diff(*diff_paths)
+    if score_pack is not None:
+        return run_score(score_pack, repo, max_bytes)
     pack = build(repo, min_fill, min_count, max_n, max_bytes)
     size = save(pack, out)
     hits = search(pack, search_text.encode(), 20) if search_text else []

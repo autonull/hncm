@@ -8768,6 +8768,9 @@ def main(argv: list[str] | None = None) -> int:
     tpp.add_argument("--min-count", type=int, default=3)
     tpp.add_argument("--max-n", type=int, default=6)
     tpp.add_argument("--max-bytes", type=int, default=2_000_000)
+    tpp.add_argument("--diff", type=Path, nargs=2, metavar=("A", "B"))
+    tpp.add_argument("--score", action="store_true")
+    tpp.add_argument("--pack", type=Path)
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9028,7 +9031,8 @@ def main(argv: list[str] | None = None) -> int:
     rd.add_argument("--after", required=True)
     rd.add_argument("--out", type=Path, required=True)
     ms = sub.add_parser("mcp")
-    ms.add_argument("--index", type=Path, required=True)
+    ms.add_argument("--index", type=Path)
+    ms.add_argument("--pack", type=Path, action="append", default=[])
     a = p.parse_args(argv)
     if a.cmd == "selftest":
         return selftest()
@@ -9205,6 +9209,8 @@ def main(argv: list[str] | None = None) -> int:
             a.min_count,
             a.max_n,
             a.max_bytes,
+            a.diff,
+            a.pack if a.score else None,
         )
     if a.cmd == "codebench":
         import codebench
@@ -9490,7 +9496,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "mcp":
         import mcp_server
 
-        return mcp_server.run(a.index)
+        return mcp_server.run(a.index, a.pack)
     p.print_help()
     return 1
 

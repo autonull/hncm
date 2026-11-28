@@ -1,0 +1,26 @@
+{
+ "a": "/tmp/p1.tpack",
+ "b": "/tmp/p2.tpack",
+ "a_sha256": "29ae8919630b1bbcad04c85763200262f1a55d97ab3c18bf4ac9ebabf4abc7fb",
+ "b_sha256": "29ae8919630b1bbcad04c85763200262f1a55d97ab3c18bf4ac9ebabf4abc7fb",
+ "summary": {
+  "templates": {
+   "added": 0,
+   "removed": 0,
+   "changed": 0
+  },
+  "fills": {
+   "added": 0,
+   "removed": 0,
+   "changed": 0
+  }
+ },
+ "diff": {
+  "added": [],
+  "removed": [],
+  "changed": [],
+  "fills_added": [],
+  "fills_removed": [],
+  "fills_changed": []
+ }
+}
