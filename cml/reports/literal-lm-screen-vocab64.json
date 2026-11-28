@@ -1,0 +1,22 @@
+{
+ "rows": [
+  {
+   "arm": "mixed",
+   "literal_bpb": 3.292004258585756,
+   "total_bpb": 3.2726914226875774,
+   "params": 1945536,
+   "seconds": 14.0
+  },
+  {
+   "arm": "ablated",
+   "literal_bpb": 3.359272369148497,
+   "total_bpb": 3.3363941954998917,
+   "params": 1945536,
+   "seconds": 14.1
+  }
+ ],
+ "gain": 0.06726811056274107,
+ "trunk_bpb": 1.1090151020090673,
+ "total_gain": -2.16367632067851,
+ "git": "3a8b182cd6aae909c6072ef09b26cc268b192f5f"
+}

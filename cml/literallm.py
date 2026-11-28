@@ -40,6 +40,7 @@ def build_vocab(
     max_n: int = 10,
     max_holes: int = 2,
     min_fixed: int = 16,
+    max_fills: int = 0,
 ) -> tuple[Vocab, dict[tuple[bytes, ...], int]]:
     lib = fillcopy.induce(train, min_fill, min_count, max_n, max_holes, min_fixed)
     tids = {key: i + 3 for i, key in enumerate(sorted(lib))}
@@ -47,7 +48,8 @@ def build_vocab(
     for event in fillcopy.parse(train, lib, min_fill, max_n):
         if isinstance(event, templates.Hit):
             fills.update(event.fills)
-    order = [value for value, _ in fills.most_common()]
+    limit = max_fills if max_fills > 0 else None
+    order = [value for value, _ in fills.most_common(limit)]
     fids = {value: len(tids) + i for i, value in enumerate(order)}
     byte_offset = len(tids) + len(order) + 3
     return Vocab(tids, fids, byte_offset + 256, byte_offset), lib
@@ -158,11 +160,13 @@ def run(
     heads: int = 4,
     seed: int = 0,
     tag: str = "",
+    max_fills: int = 0,
+    no_byte: bool = False,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
     test = corpus.test[:test_bytes]
-    vocab, lib = build_vocab(train)
+    vocab, lib = build_vocab(train, max_fills=max_fills)
     tr_ids, tr_mask = stream(train, vocab, lib, False)
     te_ids, te_mask = stream(test, vocab, lib, False)
     ab_tr_ids, ab_tr_mask = stream(train, vocab, lib, True)
@@ -200,23 +204,26 @@ def run(
             }
         )
         print(f"{name}: {rows[-1]}", flush=True)
-    byte_train = torch.tensor(list(train), dtype=torch.long)
-    byte_test = torch.tensor(list(test), dtype=torch.long)
-    byte_model = cml.Trunk(256, d, layers, heads, seq).cuda()
-    byte_secs = cml.train_loop(
-        byte_model, cml.windows(byte_train, seq), steps, batch, 3e-4
-    )
-    byte_total = total_bits(byte_model, byte_test, seq, batch)
-    rows.append(
-        {
-            "arm": "byte",
-            "literal_bpb": byte_total / len(test),
-            "total_bpb": byte_total / len(test),
-            "params": sum(p.numel() for p in byte_model.parameters()),
-            "seconds": round(byte_secs, 1),
-        }
-    )
-    print(f"byte: {rows[-1]}", flush=True)
+    if not no_byte:
+        byte_train = torch.tensor(list(train), dtype=torch.long)
+        byte_test = torch.tensor(list(test), dtype=torch.long)
+        byte_model = cml.Trunk(256, d, layers, heads, seq).cuda()
+        byte_secs = cml.train_loop(
+            byte_model, cml.windows(byte_train, seq), steps, batch, 3e-4
+        )
+        byte_total = total_bits(byte_model, byte_test, seq, batch)
+        rows.append(
+            {
+                "arm": "byte",
+                "literal_bpb": byte_total / len(test),
+                "total_bpb": byte_total / len(test),
+                "params": sum(p.numel() for p in byte_model.parameters()),
+                "seconds": round(byte_secs, 1),
+            }
+        )
+        print(f"byte: {rows[-1]}", flush=True)
+    elif not rows:
+        raise SystemExit("literal-lm: no arms to run")
     gain = rows[1]["literal_bpb"] - rows[0]["literal_bpb"]
     total_gain = trunk_bpb - rows[0]["total_bpb"]
     text = "\n".join(
