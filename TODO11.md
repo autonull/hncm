@@ -1,21 +1,20 @@
 # TODO11 — template products and the exact memory suite
 
-Status: 2026-11-28. Supersedes `TODO10.md` as the working plan. `TODO10`
-stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
+Status: 2026-11-28. **Superseded by `TODO12.md`.** This is the record of
+P2/T2/P1/T1e/RD1, the data-scale runs, and the event-only resource path.
+`TODO10` records B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `91 passed`; T3a small controls landed in this commit.
+- `91 passed`; last code commit `6fc9c4f`. Start from `TODO12.md`.
 - Run `cd cml && uv run pytest tests` before touching anything.
-- Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
-  `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`,
-  `LITERAL-LM-t3a-vocab64-d256-l12-s4000.md`, `TPACK.md`,
-  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`, and
+- Read, in order: `TODO12.md`, `cml/reports/
+  LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LM-data8m-d256-l12-s4000.md`,
+  `PACK-PROBE-full.md`, `TPACK-SCORE.md`, and
   `products/template-pack/README.md`.
-- Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2/T2/P1/T1e/RD1 are done. **T3a has a resource path**: event-only
-  training on a shipped pack, 2.0M params/115 s. At 8 MB/5k, total 1.550
-  vs trunk 0.974; event ids 1.027. Next: scale the event model/data.
+- Do **not** rerun T1a-T1e or the 48 MB mixed model.
+- The event-only path is the resource fix: train pack event ids with the
+  frozen trunk for literals. The remaining gap is event prediction.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
