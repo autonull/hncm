@@ -3495,6 +3495,7 @@ def run_memory_probe(
     scale_cap: int,
     copy_bpb: float,
     tag: str = "",
+    pack_path: Path | None = None,
 ) -> int:
     """A0.0: exact-span oracle — free pack ids, charged pack bytes.
 
@@ -3505,8 +3506,8 @@ def run_memory_probe(
     """
     import bytecodec
 
-    if not oracle:
-        raise SystemExit("memory-probe: --oracle is the only implemented probe")
+    if not oracle and pack_path is None:
+        raise SystemExit("memory-probe: --oracle or --pack is required")
     t0 = time.perf_counter()
     corpus = (
         code_scale_corpus(scale_cap)
@@ -3516,6 +3517,92 @@ def run_memory_probe(
     data = corpus.test[:nbytes]
     model = bytecodec.load_model(RUNS / run / "model.pt")
     bits = bytecodec.literal_bits(bytecodec.FastByteCodec(model), data)
+    if pack_path is not None:
+        entries = read_pack(pack_path)
+        lex = codec_mod.Lexicon(tuple(e.data for e in entries))
+        parse, covered = codec_mod.greedy_parse(data, lex, cap)
+        literal_bits = 0.0
+        literals = 0
+        rebuilt = bytearray()
+        i = 0
+        for sym in parse:
+            if sym < 0:
+                literal_bits += float(bits[i])
+                literals += 1
+                rebuilt.append(data[i])
+                i += 1
+                continue
+            unit = lex.units[sym]
+            rebuilt += unit
+            i += len(unit)
+        n = max(len(data), 1)
+        pack_bytes = len(lex.blob())
+        payload_bpb = literal_bits / n
+        pack_bpb = 8 * pack_bytes / n
+        total_bpb = payload_bpb + pack_bpb
+        trunk_bpb = float(bits.sum()) / n
+        net = trunk_bpb - total_bpb
+        delta = total_bpb - copy_bpb
+        passed = total_bpb < copy_bpb
+        result = {
+            "pack": str(pack_path),
+            "entries": len(entries),
+            "run": run,
+            "corpus": corpus_name,
+            "corpus_sha": corpus.sha,
+            "n": len(data),
+            "coverage": covered / n,
+            "literals": literals,
+            "payload_bpb": payload_bpb,
+            "pack_bytes": pack_bytes,
+            "pack_bpb": pack_bpb,
+            "total_bpb": total_bpb,
+            "trunk_bpb": trunk_bpb,
+            "net_vs_trunk": net,
+            "copy_bpb": copy_bpb,
+            "delta_vs_copy": delta,
+            "calls_per_byte": literals / n,
+            "speedup": n / max(literals, 1),
+            "parse_roundtrip": bytes(rebuilt) == data,
+            "pass": passed,
+        }
+        lines = [
+            "# Pack probe: installed pack on held-out code",
+            "",
+            f"- pack `{pack_path}`: {len(entries):,} spans, {pack_bytes:,} B",
+            f"- run `{run}` on `{corpus_name}` sha `{corpus.sha[:12]}`, "
+            f"held-out {len(data):,} B",
+            f"- trunk stream-only {trunk_bpb:.3f} bpb; "
+            f"copy reference {copy_bpb:.3f} bpb",
+            "- pack ids are free; pack bytes are charged once per file",
+            "",
+            "| coverage | payload bpb | pack bpb | total bpb | net vs trunk | "
+            "delta vs copy | calls/B | speedup | round-trip | gate |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
+            f"| {result['coverage']:.3f} | {payload_bpb:.3f} | "
+            f"{pack_bpb:.3f} | {total_bpb:.3f} | {net:+.3f} | "
+            f"{delta:+.3f} | {result['calls_per_byte']:.3f} | "
+            f"{result['speedup']:.2f}x | "
+            f"{'OK' if result['parse_roundtrip'] else 'FAIL'} | "
+            f"{'pass' if passed else 'fail'} |",
+            "",
+            "## Read",
+            "",
+            f"- total {total_bpb:.3f} bpb: {payload_bpb:.3f} literal + "
+            f"{pack_bpb:.3f} pack.",
+            f"- net vs the trunk without a pack: {net:+.3f} bpb; "
+            f"delta vs the copy arm: {delta:+.3f} bpb.",
+            f"- parse round-trip {'OK' if result['parse_roundtrip'] else 'FAIL'}; "
+            f"every emitted byte is a pack span or a neural literal.",
+            "",
+            f"Took {time.perf_counter() - t0:.1f} s on one GPU.",
+            "",
+        ]
+        suffix = f"-{tag}" if tag else ""
+        write_json(REPORTS / f"pack-probe{suffix}.json", result)
+        write_text(REPORTS / f"PACK-PROBE{suffix}.md", "\n".join(lines))
+        print("\n".join(lines))
+        return 0
     stream = json.loads((RUNS / run / "metrics.json").read_text())
     wanted = [int(s) for s in sizes.split(",") if s.strip()]
     lex = _lexicon_for(corpus, max(wanted), min_count, cap)
@@ -8726,6 +8813,7 @@ def main(argv: list[str] | None = None) -> int:
     mp.add_argument("--cap", type=int, default=16)
     mp.add_argument("--scale-cap", type=int, default=48_000_000)
     mp.add_argument("--copy-bpb", type=float, default=0.852)
+    mp.add_argument("--pack", type=Path)
     mp.add_argument("--tag", default="")
     tp = sub.add_parser("template-probe")
     tp.add_argument("--train-bytes", type=int, default=2_000_000)
@@ -9141,6 +9229,7 @@ def main(argv: list[str] | None = None) -> int:
             a.scale_cap,
             a.copy_bpb,
             a.tag,
+            a.pack,
         )
     if a.cmd == "memory-gate":
         return run_memory_gate(

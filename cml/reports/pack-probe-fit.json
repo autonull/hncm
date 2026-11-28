@@ -1,0 +1,22 @@
+{
+ "pack": "/tmp/a02-fit.bin",
+ "entries": 498,
+ "run": "codec-byte-model-code-756752-d448-l8",
+ "corpus": "code",
+ "corpus_sha": "7ae9de7b4a1532611d8f63ea2a5cdb6704bd282fc91f9516d8added49697027d",
+ "n": 756752,
+ "coverage": 0.14157874706641013,
+ "literals": 649612,
+ "payload_bpb": 1.2198648334298996,
+ "pack_bytes": 7413,
+ "pack_bpb": 0.07836649258938198,
+ "total_bpb": 1.2982313260192815,
+ "trunk_bpb": 1.26530821076456,
+ "net_vs_trunk": -0.03292311525472158,
+ "copy_bpb": 0.974,
+ "delta_vs_copy": 0.3242313260192815,
+ "calls_per_byte": 0.8584212529335898,
+ "speedup": 1.1649292192878211,
+ "parse_roundtrip": true,
+ "pass": false
+}

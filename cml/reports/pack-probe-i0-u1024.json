@@ -1,0 +1,22 @@
+{
+ "pack": "/tmp/fit-i0-u1024.bin",
+ "entries": 1024,
+ "run": "codec-byte-model-code-756752-d448-l8",
+ "corpus": "code",
+ "corpus_sha": "7ae9de7b4a1532611d8f63ea2a5cdb6704bd282fc91f9516d8added49697027d",
+ "n": 756752,
+ "coverage": 0.6863225997420556,
+ "literals": 237376,
+ "payload_bpb": 0.6842354954420643,
+ "pack_bytes": 11333,
+ "pack_bpb": 0.1198067530710193,
+ "total_bpb": 0.8040422485130836,
+ "trunk_bpb": 1.26530821076456,
+ "net_vs_trunk": 0.4612659622514763,
+ "copy_bpb": 0.974,
+ "delta_vs_copy": -0.1699577514869164,
+ "calls_per_byte": 0.3136774002579445,
+ "speedup": 3.187988676193044,
+ "parse_roundtrip": true,
+ "pass": true
+}

@@ -1,0 +1,22 @@
+{
+ "pack": "/tmp/fit-i0-u256.bin",
+ "entries": 256,
+ "run": "codec-byte-model-code-756752-d448-l8",
+ "corpus": "code",
+ "corpus_sha": "7ae9de7b4a1532611d8f63ea2a5cdb6704bd282fc91f9516d8added49697027d",
+ "n": 756752,
+ "coverage": 0.5670060997526271,
+ "literals": 327669,
+ "payload_bpb": 0.8570307096837573,
+ "pack_bytes": 2553,
+ "pack_bpb": 0.026989026788168384,
+ "total_bpb": 0.8840197364719257,
+ "trunk_bpb": 1.26530821076456,
+ "net_vs_trunk": 0.38128847429263424,
+ "copy_bpb": 0.974,
+ "delta_vs_copy": -0.08998026352807431,
+ "calls_per_byte": 0.432993900247373,
+ "speedup": 2.3095013565518863,
+ "parse_roundtrip": true,
+ "pass": true
+}

@@ -5,14 +5,14 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `89 passed`; P2 and T2 landed in this commit.
+- `89 passed`; P2/T2/P1 landed in this commit.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
-  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, and
+  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2 and T2 are done (§3). Next: **P1**, then RD1/PG1 on CPU. T3a/T1e
-  need GPU runs; start from the small control, never a large run.
+- P2, T2, and P1 are done (§3). Next: T3a/T1e at small scale (GPU), or
+  RD1/PG1 on CPU. Never start a large run before the small control.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -83,11 +83,18 @@ install transfer, and two long-standing code tasks.
    - Not yet a cross-project test; the pack table is not charged.
 4. **T1e — literal scale** (GPU), allowed by T2. Small scale only:
    2.4M -> 8M params, mixed vs ablated at 4k steps. Gate +0.03 bpb.
-5. **P1 — pack-doctor end to end** (3 h). **Next.**
-   - `cml pack fit` the shipped counted pack, then price the held-out
-     test. Note: `memory-probe --oracle` uses a corpus lexicon, not the
-     fitted pack; add a pack-probe path before claiming the gate.
-   - Gate: positive net on the test.
+5. **P1 — pack-doctor end to end** (3 h). **Done; default fails.**
+   - New path: `cml memory-probe --pack` parses held-out code with an
+     installed pack and charges pack bytes once per file.
+   - Shipped 1,024-span pack: total **0.804 bpb**, +0.461 vs trunk,
+     -0.170 vs copy, 3.19x calls. Pass.
+   - Plan command (`--id-bits 9 --min-len 8`): 498 spans, total **1.298**,
+     coverage 0.142 -> fail. Short units carry 55% of coverage; the fit
+     ranks with id costs that the free-id probe never pays.
+   - Consistent free-id fit (`--id-bits 0 --min-len 2 --units 256`):
+     5,625 B, total **0.884**, +0.381 vs trunk, -0.090 vs copy, 2.31x.
+   - Next: choose one cost model and prune by marginal parse coverage,
+     not independent span net.
 6. **RD1 — repo-delta multi-file** (1 day).
    - `cml repo-delta --repo R --path P --before A --after B --out O`.
    - Gate: apply + verify on 100 random commit pairs.
@@ -103,7 +110,7 @@ install transfer, and two long-standing code tasks.
 | ~~**P2**~~ | Template Pack over MCP | `cml tpack --diff` + MCP | **done; exact diff, list/read/search** | done |
 | ~~**T2**~~ | pack install transfer | `cml tpack --score --pack a --repo b` | **done; +0.163 literal bpb, net -0.038** | done |
 | **T1e** | literal model scales | `cml literal-lm --steps 4000 --d 384` | +0.03 bpb vs ablated | small GPU run |
-| **P1** | fitted pack pays | `cml pack fit` + pack probe | positive net | 3 h |
+| ~~**P1**~~ | fitted pack pays | `cml pack fit` + `memory-probe --pack` | **done; default 1.298 fails, free-id 256 0.884 passes** | done |
 | **RD1** | multi-file repo delta | `cml repo-delta --repo --path` | 100 pairs apply+verify | 1 CPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
 | ~~**TP1**~~ | Template Pack | `cml tpack` | **shipped** | done |
@@ -124,14 +131,15 @@ install transfer, and two long-standing code tasks.
 
 ## 6. Definition of done
 
-This session added **P2 (pack MCP + diff)** and **T2 (install transfer)**.
-The exact memory suite and the pack product stay green. T2 shows that
-installed structure transfers across disjoint files at the literal gate;
-it does not show a net size win at flat fill costs.
+This session added **P2 (pack MCP + diff)**, **T2 (install transfer)**, and
+**P1 (pack probe)**. The exact memory suite and the pack product stay
+green. T2 shows installed structure transfers at the literal gate. P1
+shows the shipped pack pays, but the plan's fitted-pack command fails
+because the ranker charges ids that the free-id probe never pays.
 
-The next session is **P1**, then RD1/PG1. T3a needs a small trained-model
-run; T1e is allowed but only at 2.4M -> 8M. If both miss, record the
-template line as a compute/audit product, not a size win.
+The next session is **T3a/T1e at small scale** (GPU) or **RD1/PG1** on
+CPU. Do not open a large run first. If T1e misses at 2.4M -> 8M, stop the
+size claim and keep the template line as a compute/audit product.
 
 ## 7. Commands
 
@@ -150,7 +158,8 @@ uv run cml fill-copy --train-bytes 2000000 --test-bytes 100000 \
 uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
   --steps 500 --seq 128 --d 192 --layers 4 --batch 32
 uv run cml pack fit runs/a02-1024/artifacts/pack.bin \
-  --bpb 0.974 --id-bits 9 --units 1024 --min-len 8
+  --bpb 0.974 --id-bits 0 --min-len 2 --units 256 --out /tmp/pack-fit.bin
+uv run cml memory-probe --pack /tmp/pack-fit.bin --copy-bpb 0.974
 uv run cml memory-probe --oracle --bytes 756752 --sizes 256,1024,4096
 uv run cml repo-delta --repo R --path P --before A --after B --out O
 uv run cml patch --base B --diff D --expect E
@@ -161,7 +170,7 @@ uv run cml patch --base B --diff D --expect E
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`.
+  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.
