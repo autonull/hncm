@@ -1,0 +1,22 @@
+{
+ "pack": "runs/a02-256/artifacts/pack.bin",
+ "units": 256,
+ "train_bytes": 200000,
+ "test_bytes": 100000,
+ "coverage": 0.39976999999999996,
+ "event_bpb": 0.9288780923823823,
+ "literal_bpb": 0.910529329554171,
+ "total_bpb": 1.8394074219365533,
+ "trunk_bpb": 1.1090151020090673,
+ "gain": -0.9619923199274858,
+ "payload_bpb": 1.8394074219365533,
+ "pack_bpb": 0.2316,
+ "charged_bpb": 2.071007421936553,
+ "exact_lines": 0.06146025878003697,
+ "roundtrip": true,
+ "params": 86720,
+ "seconds": 0.4328572750091553,
+ "event_context": true,
+ "seed": 0,
+ "git": "4ec8ab6c517fc23e386f706ca9827c5484784d91"
+}

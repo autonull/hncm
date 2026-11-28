@@ -1,0 +1,15 @@
+{
+ "pack": "runs/a02-1024/artifacts/pack.bin",
+ "units": 1024,
+ "train_bytes": 8000000,
+ "test_bytes": 756752,
+ "coverage": 0.6863225997420555,
+ "event_bpb": 1.9225218775163846,
+ "literal_bpb": 0.5227352327734471,
+ "total_bpb": 2.4452571102898317,
+ "trunk_bpb": 0.9739033946764191,
+ "gain": -1.4713537156134127,
+ "params": 14675712,
+ "seconds": 153.36106085777283,
+ "git": "4ec8ab6c517fc23e386f706ca9827c5484784d91"
+}

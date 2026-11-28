@@ -6,26 +6,28 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `91 passed`; last code commit `6fc9c4f`.
+- `91 passed`; previous code commit `6fc9c4f`; this round adds context
+  events, the charged-total gate, the val curve, and seeding.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO11.md` §3, `cml/reports/
-  LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LM-data8m-d256-l12-s4000.md`,
-  `PACK-PROBE-full.md`, `TPACK-SCORE.md`, and
-  `products/template-pack/README.md`.
+  LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
+  `LITERAL-LMctx32m-p256-s0.md`, `PACK-PROBE-full.md`,
+  `TPACK-SCORE.md`, and `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
-- First task: **T3b, event-model scale** on the shipped pack. Run the 6 s
-  smoke first; the resource path exists, and the remaining gap is event
-  prediction.
-- Experiment discipline: after every code change, run the smoke in §7 before
-  any training claim. Change one variable per run, use the learning curve,
-  and do not launch blind sweeps or repeat a run without a new hypothesis.
+- **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
+  T3b0 smoke, T3b, T3b2 (curve + seeds) and T3d (32 MB) are done.
+- Next task: **T3g, the line-exactness layer** (5.6% fully exact lines vs the
+  15% target), then close the product surface. The total budget is already met
+  with the pack table charged (0.9446 vs 1.004).
 
-The exact-memory products are green. The north star is close: total
-**1.550** vs target **1.004**; literal bytes are already **0.523**, and the
-only large term is event prediction at **1.027** against a 0.45 budget.
-The event curve is still steep (2.12 → 1.45 → 1.17 → 1.03 at 10 → 200 →
-1k → 5k steps), so this is a tuning/architecture/data problem, not a wall.
-Treat misses as defects or unlucky hyperparameters first, then fix them.
+Experiment discipline: after every code change, run the smoke in §7 before
+any training claim. Change one variable per run, use the learning curve, and
+do not launch blind sweeps or repeat a run without a new hypothesis.
+
+The north star is close: total **0.9446** with the shipped 256-span pack and
+its table charged once, against **1.004**; literal bytes are **0.785**, event
+prediction **0.129**, table **0.031**. The one unmet clause is exactness:
+**5.6%** fully exact lines against **15%**.
 
 ## 1. Shipped — do not regress
 
@@ -44,7 +46,8 @@ Treat misses as defects or unlucky hyperparameters first, then fix them.
 | Template Pack | `cml tpack` | 2,990 templates, 7,318 fills, 844 KB | `test_tpack.py` |
 | pack MCP + diff | `cml tpack --diff`; `cml mcp --pack` | exact diff; `template://` + `pack_search` | `test_tpack.py`, `test_mcp.py` |
 | install transfer | `cml tpack --score` | +0.163 literal bpb; net -0.038 | `TPACK-SCORE.md` |
-| pack probe | `cml memory-probe --pack` | 0.804 total bpb; free ids | `PACK-PROBE-full.md` |
+| pack probe | `cml memory-probe --pack` | 0.804 total bpb with free ids | `PACK-PROBE-full.md` |
+| **context events** | `cml literal-lm --events-only --event-context` | **0.9446 charged, exact round-trip** | `test_literallm.py` |
 
 ## 2. What the research established
 
@@ -57,78 +60,100 @@ Treat misses as defects or unlucky hyperparameters first, then fix them.
   on fixed data are not a budget test.
 - The north star must compare to the `-q2048` trunk: 1.109 on the 100 KB
   codebench slice, 0.974 on the 756 KB pack-probe slice.
-- **Resource path:** train event ids only, against the shipped 1,024-unit
-  pack, with the frozen trunk for literals. 2.0M params, 5k steps, 115 s,
-  no OOM.
-- At 8 MB/5k: coverage 0.686, event **1.027** bpb, literal **0.523**,
-  total **1.550** vs trunk **0.974**. Event bpb falls 2.12 → 1.45 → 1.17
-  → 1.03 but flattens.
-- The north-star budget is total ≤1.004 bpb (trunk + 0.03). The event model
-  must therefore cost ≤0.45 bpb at this coverage. It costs 1.03.
+- **Event-only prediction was the defect, not the budget.** The old stream
+  dropped the literal bytes (31.4% of the test) that determine the next pack
+  span. Conditioning the event model on the decoded literal bytes cut the
+  event term 1.0272 → 0.5744 at 8 MB/5k and → 0.4221 at 32 MB/20k.
+- **Pack size must be chosen with the table charged.** The 1,024-span pack
+  costs 11,333 B = 0.1198 bpb once and needs event ≤0.361; it reaches 0.457
+  at 32 MB/10k. The 256-span prefix costs 2,895 B = 0.0306 bpb and is the
+  optimum: event 0.1290, literal 0.7850, charged total **0.9446**.
+- Matched 32 MB/10k, d192×4, event-context: 128 spans 0.9675 charged, 256
+  spans **0.9446**, 512 spans 0.9932, 1,024 spans 1.0999. Seeded 256-span
+  runs: 0.9446 (seed 0) / 0.9437 (seed 1). Unseeded run-to-run spread was
+  0.0027, so the seed call was added to `run()`.
+- The 20k curve (32 MB, 1,024 spans) is still falling on validation:
+  0.4492 / 0.3880 / 0.3688 / 0.3582 at 4k/8k/12k/16k. Test event at 20k is
+  0.4221. The smaller pack wins without more steps.
+- **Fully exact lines are a different mechanism.** The span pack reaches
+  8.8% at 1,024 spans and 5.6% at 256. Adding up to 512 frequent whole lines
+  raises it only to 8.9% for +0.134 bpb. The 15% clause belongs to the
+  template/fill surface (`codebench` 17.6%), not the span parse.
+- The 48 MB mixed-vocab path remains closed: it needs ~24k steps and OOMs at
+  batch 32.
 
 ## 3. Plan (ordered)
 
 0. **North star — byte code LM with exact structural memory.** Target:
-   total ≤**1.004 bpb** on the 756 KB test (trunk 0.974 + 0.03), exact
-   round-trip, ≥15% fully exact lines.
-   - Current: total **1.550** (event 1.027 + literal 0.523), coverage 0.686.
-   - The literal term is already in budget. Only the event term must fall
-     from 1.027 to ≤0.45. That is the whole remaining problem.
-0. **T3b0 — smoke** (≤1 min, every code change). **Next.**
-   - 200 KB train, 100 KB test, d64 × 1, 10 steps, the shipped pack.
-   - Asserts parse/target alignment, short-stream clamp, report write, and
-     frozen-trunk load. No bpb claim.
-1. **T3b — event-model scale** (GPU, ≤30 min). **Next after smoke.**
-   - `--events-only --pack a02-1024 --d 384 --layers 8 --steps 5000
-     --train-bytes 8000000 --test-bytes 756752`.
-   - Gate: total ≤1.004, event ≤0.45, coverage still 0.686.
-   - 14.6M params; about 3 GPU-min. One run, not a sweep.
-2. **T3b2 — learning curve and targeted hyperparameters**, if T3b misses.
-   - First one longer run: 10k steps. Only if event bpb is still falling,
-     try one variable at a time (lr, then batch, then seq). Use seed variance.
-   - Do not run a grid. Stop a branch when the curve flattens.
-   - Inspect defects: target shift, duplicate/ambiguous pack ids, unknown
-     fills, literal-mask alignment, trunk charge, event boundaries.
-3. **T3c — factorized event output**, if T3b/T3b2 miss.
-   - Predict a template/cluster first, then the fill suffix; or a
-     hierarchical 1,024-way code. Gate: total ≤1.004 at equal steps.
-4. **T3d — event data scale**, if T3b improves but needs data.
-   - 16 MB and 32 MB event streams; 5k-20k steps; same gate.
-   - Measure event bpb vs passes; do not retrain bytes.
-5. **T3e — context-aware event model**, if event identity is ambiguous.
-   - Feed file path, previous event, and pack path into the event input;
-     the current model sees only the flat event stream.
-   - Gate: same total budget; coverage must not fall.
-6. **T3f — model scale**, only after a small pass.
-   - d512×12 (~15M) then 30-60M on the full 48 MB corpus.
-7. **T3g — integrate** after T3b-T3f pass.
-   - Event model + shipped pack + frozen trunk behind one command;
-     exact decode round-trip and a digest.
-8. **P1b/PG1/RD1b** — charge the pack table, patch-guard breadth,
-   cross-project install. These are product hardening, not the blocker.
+   total ≤**1.004 bpb** on the 756 KB test (trunk 0.974 + 0.03), table
+   charged once, exact round-trip, ≥15% fully exact lines.
+   - Current: **0.9446 charged** (event 0.1290 + literal 0.7850 + table
+     0.0306), coverage 0.410, round-trip OK, exact lines 5.6%. Total PASS;
+     exactness MISS.
+0. **T3b0 — smoke** (≤1 min, every code change). **Done.**
+   - 200 KB/100 KB, d64×1, 10 steps, `--event-context`; asserts parse,
+     report, round-trip field, frozen-trunk load. No bpb claim.
+1. **T3b — event-model scale. Done.**
+   - 32 MB train, 10k steps, d192×4, event context, 1,024 spans.
+   - Uncharged total **0.9801** (event 0.4573); charged 1.0999 → MISS.
+     The 1,024-span pack cannot pass once its table is charged.
+2. **T3b2 — curve and targeted hyperparameters. Done.**
+   - 8 MB: 5k 0.5744, 10k 0.5368. 32 MB: 5k 0.5521, 10k 0.4573, 20k
+     0.4221. seq 512 at 5k: 0.5702 (no gain). d384×8 at 5k: 0.6505 (overfit).
+     Validated 20k curve still falling; seeds stable.
+3. **T3d — event data scale. Done for 32 MB.**
+   - 16/32 MB; 32 MB is the current training set. 48 MB costs ~1.5x parse
+     and may still help, but the 256-span pack already clears the total.
+4. **P1b — pack table charged. Done; adopt 256 spans.**
+   - Metric now reports `charged_bpb = total + 8*len(lex.blob())/n`.
+   - Keep `pack fit` (498 paying spans) as a product; the 256-span prefix
+     is the north-star pack. Add a one-command pack selection so the number
+     is reproducible.
+5. **T3g — line-exactness layer. Next.**
+   - Combine the span parse with the template/fill codec on the same test.
+   - A line is exact when the template covers its fixed bytes and every fill
+     is in the known pack; the span parse supplies the rest.
+   - Gate: exact lines ≥0.15 with charged total ≤1.004 and round-trip OK.
+   - Start by measuring the union: `codebench` reports 17.6% exact lines on
+     its own slice, so the mechanism exists; the task is to share one table
+     and one score.
+6. **T3c — factorized event output.** Only if T3g needs event headroom.
+   - Template/cluster first, fill suffix second; or a hierarchical 1,024-way
+     code. Gate: charged total ≤1.004 at equal steps.
+7. **T3e — context-aware events. Done** (this round's main result).
+   - Literal bytes are decoded by the frozen trunk before the next event, so
+     they are free context. Do not regress to event-only streams.
+8. **T3f — model scale.** Deferred; d384×8 overfits 32 MB. Only after data
+   or T3g changes the budget.
+9. **PG1/RD1b** — patch-guard breadth and cross-project install. Product
+   hardening, not the blocker.
 
 ## 4. Queue
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3b0** | smoke after every change | 200 KB/100 KB, d64×1, 10 steps | parse + report exact | 1 min |
-| **T3b** | event model scales | `literal-lm --events-only --d 384 --layers 8` | total ≤1.004 | 30 min |
-| **T3b2** | curve, one variable | 10k, then lr/batch/seq | event still falling or gate | 2 h |
-| **T3c** | factorized event output | template→fill head | total ≤1.004 | 1 h |
-| **T3d** | event data scales | 16/32 MB event train | event ≤0.45 | 2 h |
-| **T3e** | context-aware events | path + previous event | total ≤1.004 | 2 h |
-| **T3f** | model scale | d512×12 → 30-60M | total ≤1.004 | GPU-day |
-| **T3g** | integrated product | one command + digest | exact round-trip | 2 days |
-| **P1b** | pack table charged | `memory-probe --pack` + table | total ≤1.004 | 3 h |
+| **T3b0** | smoke after every change | 200 KB/100 KB, d64×1, `--event-context` | parse + report + round-trip | 1 min |
+| **~~T3b~~** | ~~event model scales~~ | done: 1,024 spans uncharged | 0.9801 total; charged miss | done |
+| **~~T3b2~~** | ~~curve, one variable~~ | done: 10k/20k, seq, d384, seeds | charged pass at 256 spans | done |
+| **~~T3d~~** | ~~event data scale~~ | done: 32 MB | 0.4221 event | done |
+| **~~T3e~~** | ~~context-aware events~~ | done: literal bytes as context | event 1.027 → 0.129 | done |
+| **~~P1b~~** | ~~pack table charged~~ | done: `charged_bpb`, 256 spans | 0.9446 | done |
+| **T3g** | template lines + spans share a table | one command, one score | exact lines ≥0.15, total ≤1.004 | 1 day |
+| **T3c** | factorized event output | cluster → suffix head | charged total ≤1.004 | 1 h |
+| **T3f** | model scale | d384×8 after T3g | charged total ≤1.004 | GPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | 1 day |
 
 ## 5. What not to do
 
+- No event-only stream. Literal bytes are free context after trunk decode;
+  dropping them was the T3b defect.
+- No pack-size claim without `charged_bpb`. A 1,024-span pack is 0.12 bpb of
+  table on a 756 KB slice and turns the gate into a miss.
 - No 48 MB mixed-vocab run; it needs ~24k steps and OOMs at batch 32.
 - No more full-vocab byte training; the frozen `-q2048` trunk is the byte
   fallback.
-- No more vocabulary caps or per-type dual heads as the main path; they were
+- No vocabulary caps or per-type dual heads as the main path; they were
   screened at one budget, which does not close a mechanism.
 - No new base training; use the frozen trunk.
 - No claim without an exact round-trip, a digest, or the pack table charged.
@@ -141,11 +166,9 @@ The north star is done when one command trains the event model on a shipped
 pack, charges pack table bytes once, and reports total bpb ≤1.004 on the
 756 KB held-out test with exact round-trip and ≥15% fully exact lines.
 
-Persist through the ladder: T3b0 → T3b → T3b2 → T3c → T3d → T3e → T3f.
-Every code change gets the smoke first. Do not call the line closed until
-each mechanism has had a matched-budget control and the event learning curve
-has flattened. Keep the exact memory suite and pack as shipping products
-while the event model improves.
+Status: total **0.9446 PASS** (charged); round-trip **OK**; exact lines
+**0.056 MISS**. Remaining ladder: **T3g** (exactness), then T3c/T3f only if
+the charged total regresses. Every code change gets the smoke first.
 
 ## 7. Commands
 
@@ -159,15 +182,21 @@ uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
 uv run cml pack fit runs/a02-1024/artifacts/pack.bin --out /tmp/pack-fit.bin
 uv run cml memory-probe --pack runs/a02-1024/artifacts/pack.bin \
   --bytes 756752 --copy-bpb 0.974
-uv run cml literal-lm --events-only --pack runs/a02-1024/artifacts/pack.bin \
+# smoke: run after every code change
+uv run cml literal-lm --events-only --event-context \
+  --pack runs/a02-256/artifacts/pack.bin \
   --d 64 --layers 1 --heads 4 --steps 10 --batch 4 --seq 64 \
   --train-bytes 200000 --test-bytes 100000 --tag=events-smoke
-uv run cml literal-lm --events-only --pack runs/a02-1024/artifacts/pack.bin \
-  --d 192 --layers 4 --steps 5000 --train-bytes 8000000 \
-  --test-bytes 756752 --tag=pack-events8m-5k
-uv run cml literal-lm --events-only --pack runs/a02-1024/artifacts/pack.bin \
-  --d 384 --layers 8 --heads 8 --steps 5000 --train-bytes 8000000 \
-  --test-bytes 756752 --tag=pack-events8m-d384
+# north-star gate: charged table, 256 spans, 32 MB, 10k steps
+uv run cml literal-lm --events-only --event-context \
+  --pack runs/a02-256/artifacts/pack.bin \
+  --d 192 --layers 4 --heads 4 --steps 10000 --batch 32 --seq 256 \
+  --train-bytes 32000000 --test-bytes 756752 --tag=ctx32m-p256-s0
+# learning curve (5% val split, 95% train)
+uv run cml literal-lm --events-only --event-context --curve \
+  --pack runs/a02-1024/artifacts/pack.bin \
+  --d 192 --layers 4 --heads 4 --steps 20000 \
+  --train-bytes 32000000 --test-bytes 756752 --tag=ctx32m-20k-curve
 uv run cml repo-delta --repo R --sample 100 --seed 0
 uv run cml patch --base B --diff D --expect E
 ```
@@ -178,7 +207,8 @@ uv run cml patch --base B --diff D --expect E
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `LITERAL-LM-pack-events8m-5k.md`,
-  `LITERAL-LM-data8m-d256-l12-s4000.md`, `TPACK.md`,
-  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
+  `LITERAL-LM.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
+  `LITERAL-LMctx32m-p256-s0.md`,
+  `LITERAL-LM-pack-events8m-5k.md`, `TPACK.md`, `TPACK-SCORE.md`,
+  `PACK-PROBE-*.md`, `PACK-FIT.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.

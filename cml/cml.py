@@ -8857,6 +8857,8 @@ def main(argv: list[str] | None = None) -> int:
     ll.add_argument("--events-only", action="store_true")
     ll.add_argument("--max-templates", type=int, default=0)
     ll.add_argument("--pack", type=Path)
+    ll.add_argument("--event-context", action="store_true")
+    ll.add_argument("--curve", action="store_true")
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -9306,6 +9308,8 @@ def main(argv: list[str] | None = None) -> int:
             a.events_only,
             a.max_templates,
             a.pack,
+            a.event_context,
+            a.curve,
         )
     if a.cmd == "tpack":
         import tpack

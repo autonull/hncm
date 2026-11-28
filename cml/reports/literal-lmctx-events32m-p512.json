@@ -1,0 +1,20 @@
+{
+ "pack": "/tmp/pack-512.bin",
+ "units": 512,
+ "train_bytes": 32000000,
+ "test_bytes": 756752,
+ "coverage": 0.5856753599594055,
+ "event_bpb": 0.29278500150254677,
+ "literal_bpb": 0.6419922261695719,
+ "total_bpb": 0.9347772276721187,
+ "trunk_bpb": 0.9739033946764191,
+ "gain": 0.03912616700430038,
+ "pack_bpb": 0.058460367465166925,
+ "charged_bpb": 0.9932375951372856,
+ "exact_lines": 0.08242621479070811,
+ "roundtrip": true,
+ "params": 1973376,
+ "seconds": 122.90693211555481,
+ "event_context": true,
+ "git": "4ec8ab6c517fc23e386f706ca9827c5484784d91"
+}

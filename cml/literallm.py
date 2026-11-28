@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -217,6 +218,7 @@ def train_events(
     steps: int,
     batch: int,
     lr: float,
+    on_step: Callable[[int], None] | None = None,
 ) -> float:
     opt = torch.optim.AdamW(
         model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.1
@@ -244,6 +246,8 @@ def train_events(
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
+        if on_step is not None and (step + 1) % max(1, steps // 5) == 0:
+            on_step(step + 1)
     torch.cuda.synchronize()
     return time.time() - started
 
@@ -389,8 +393,16 @@ def run_pack_events(
     steps: int,
     batch: int,
     tag: str,
+    event_context: bool = False,
+    curve: bool = False,
+    seed: int = 0,
 ) -> int:
-    """Shipped structural pack + trained event model + frozen byte trunk."""
+    """Shipped structural pack + trained event model + frozen byte trunk.
+
+    With `event_context`, the event stream interleaves the literal bytes as
+    context.  The frozen trunk codes those bytes, and they are decoded before
+    the next event, so conditioning the event model on them is exact.
+    """
     import bytecodec
     import codec as codec_mod
 
@@ -398,24 +410,35 @@ def run_pack_events(
     units = tuple(e.data for e in entries)
     lex = codec_mod.Lexicon(units)
 
-    def events(data: bytes) -> tuple[torch.Tensor, torch.Tensor]:
+    def events(data: bytes) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         parse, _ = codec_mod.greedy_parse(data, lex, 16)
-        ids = []
+        ids: list[int] = []
+        known: list[bool] = []
         literal = bytearray(len(data))
         pos = 0
         for sym in parse:
             if sym < 0:
                 literal[pos] = 1
+                if event_context:
+                    ids.append(len(units) + data[pos])
+                    known.append(False)
                 pos += 1
                 continue
             ids.append(sym)
+            known.append(True)
             pos += len(units[sym])
-        return torch.tensor(ids, dtype=torch.long), torch.tensor(
-            literal, dtype=torch.bool
+        return (
+            torch.tensor(ids, dtype=torch.long),
+            torch.tensor(known, dtype=torch.bool),
+            torch.tensor(literal, dtype=torch.bool),
         )
 
-    tr_ids, _ = events(train)
-    te_ids, te_lit = events(test)
+    fit, val = train, b""
+    if curve:
+        cut = train.rfind(b"\n", 0, int(len(train) * 0.95)) + 1
+        fit, val = train[:cut], train[cut:]
+    tr_ids, tr_known, _ = events(fit)
+    te_ids, te_known, te_lit = events(test)
     if tr_ids.numel() < 2 or te_ids.numel() < 2:
         raise SystemExit("literal-lm: pack has too few events on this split")
     seq = max(2, min(seq, tr_ids.numel() - 1, te_ids.numel() - 1))
@@ -424,14 +447,22 @@ def run_pack_events(
         f"{int(te_lit.sum()):,}/{len(test):,} literal bytes",
         flush=True,
     )
-    model = cml.Trunk(len(units), d, layers, heads, seq).cuda()
+    model = cml.Trunk(
+        len(units) + (256 if event_context else 0), d, layers, heads, seq
+    ).cuda()
     wins = cml.windows(tr_ids, seq)
-    known = torch.ones_like(tr_ids, dtype=torch.bool)
-    known = known.unfold(0, seq + 1, seq).contiguous()
-    secs = train_events(model, wins, known, steps, batch, 3e-4)
-    ev = event_bits(
-        model, te_ids, torch.ones_like(te_ids, dtype=torch.bool), seq, batch
-    )
+    known = tr_known.unfold(0, seq + 1, seq).contiguous()
+    probe = None
+    if val:
+        va_ids, va_known, _ = events(val)
+        val_bytes = max(len(val), 1)
+
+        def probe(step: int) -> None:
+            b = event_bits(model, va_ids, va_known, seq, batch)
+            print(f"curve {step}: val event {b / val_bytes:.4f} bpb", flush=True)
+
+    secs = train_events(model, wins, known, steps, batch, 3e-4, probe)
+    ev = event_bits(model, te_ids, te_known, seq, batch)
     trunk = bytecodec.load_model(
         cml.RUNS / "codec-byte-model-code-756752-d448-l8-q2048" / "model.pt"
     )
@@ -442,15 +473,38 @@ def run_pack_events(
     literal_bpb = lit / n
     total_bpb = event_bpb + literal_bpb
     trunk_bpb = float(costs.sum()) / n
-    gain = trunk_bpb - total_bpb
     coverage = 1 - int(te_lit.sum()) / n
+    pack_bpb = 8 * len(lex.blob()) / n
+    charged_bpb = total_bpb + pack_bpb
+    gain = trunk_bpb - charged_bpb
+    parse, _ = codec_mod.greedy_parse(test, lex, 16)
+    rebuilt = bytearray()
+    pos = 0
+    for sym in parse:
+        if sym < 0:
+            rebuilt.append(test[pos])
+            pos += 1
+        else:
+            rebuilt += units[sym]
+            pos += len(units[sym])
+    roundtrip = bytes(rebuilt) == test
+    exact = lines_total = off = 0
+    for line in test.split(b"\n"):
+        if not line:
+            off += 1
+            continue
+        lines_total += 1
+        exact += not bool(te_lit[off : off + len(line)].any())
+        off += len(line) + 1
+    exact_lines = exact / max(lines_total, 1)
     lines = [
         "# Pack events: trained structure on a shipped pack",
         "",
         f"- pack `{pack_path}`: {len(units):,} units; code "
         f"`{corpus.sha[:12]}`, train {len(train):,} B, test {n:,} B",
         f"- event model d{d} x {layers} layers x {heads} heads, seq {seq}, "
-        f"batch {batch}, {steps} steps",
+        f"batch {batch}, {steps} steps, seed {seed}"
+        + ("; literal bytes are context" if event_context else ""),
         "- bytes: frozen `-q2048` trunk; only pack event ids are trained",
         "",
         "| coverage | event bpb | literal bpb | total bpb | trunk bpb | "
@@ -460,13 +514,19 @@ def run_pack_events(
         f"{total_bpb:.4f} | {trunk_bpb:.4f} | "
         f"{sum(p.numel() for p in model.parameters()):,} | {secs:.0f} |",
         "",
+        f"- payload {total_bpb:.4f} bpb (event + literal); pack table "
+        f"`{len(lex.blob()):,}` B = {pack_bpb:.4f} bpb once",
+        f"- exact lines {exact:,}/{lines_total:,} = {exact_lines:.3f}; "
+        f"round-trip {'OK' if roundtrip else 'FAIL'}",
+        "",
         "## Read",
         "",
-        f"- total {total_bpb:.4f} bpb vs trunk {trunk_bpb:.4f}: "
+        f"- charged total {charged_bpb:.4f} bpb vs trunk {trunk_bpb:.4f}: "
         f"**{gain:+.4f}** (gate +0.03 regression: "
         f"{'PASS' if gain >= -0.03 else 'MISS'}).",
         f"- event ids cost {event_bpb:.4f} bpb; literals cost "
-        f"{literal_bpb:.4f} at {int(te_lit.sum()):,}/{n:,} bytes.",
+        f"{literal_bpb:.4f} at {int(te_lit.sum()):,}/{n:,} bytes; table "
+        f"{pack_bpb:.4f} bpb.",
         "- this trains only the event model; the frozen trunk supplies byte "
         "fallback and the pack supplies structure, so no 48 MB vocab build.",
         "",
@@ -488,8 +548,15 @@ def run_pack_events(
             "total_bpb": total_bpb,
             "trunk_bpb": trunk_bpb,
             "gain": gain,
+            "payload_bpb": total_bpb,
+            "pack_bpb": pack_bpb,
+            "charged_bpb": charged_bpb,
+            "exact_lines": exact_lines,
+            "roundtrip": roundtrip,
             "params": sum(p.numel() for p in model.parameters()),
             "seconds": secs,
+            "event_context": event_context,
+            "seed": seed,
             "git": cml.git_sha(),
         },
     )
@@ -609,13 +676,29 @@ def run(
     events_only: bool = False,
     max_templates: int = 0,
     pack_path: Path | None = None,
+    event_context: bool = False,
+    curve: bool = False,
 ) -> int:
+    torch.manual_seed(seed)
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
     test = corpus.test[:test_bytes]
     if events_only and pack_path is not None:
         return run_pack_events(
-            train, test, corpus, pack_path, d, layers, heads, seq, steps, batch, tag
+            train,
+            test,
+            corpus,
+            pack_path,
+            d,
+            layers,
+            heads,
+            seq,
+            steps,
+            batch,
+            tag,
+            event_context,
+            curve,
+            seed,
         )
     vocab, lib = build_vocab(train, max_fills=max_fills, max_templates=max_templates)
     if events_only:
