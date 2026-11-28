@@ -1,0 +1,22 @@
+{
+ "pack": "/tmp/pack-128.bin",
+ "units": 128,
+ "train_bytes": 28332483,
+ "test_bytes": 4423845,
+ "coverage": 0.2686208490577766,
+ "event_bpb": 0.04283946385874771,
+ "literal_bpb": 0.7329252948035755,
+ "total_bpb": 0.7757647586623232,
+ "trunk_bpb": 0.7833233529192729,
+ "gain": 0.0048351715330522405,
+ "payload_bpb": 0.7757647586623232,
+ "pack_bpb": 0.002723422723897424,
+ "charged_bpb": 0.7784881813862207,
+ "exact_lines": 0.010364042604739642,
+ "roundtrip": true,
+ "params": 1899648,
+ "seconds": 159.33082675933838,
+ "event_context": true,
+ "seed": 0,
+ "git": "c1fd9e52ae760182d1e49dce2d5b83b5ed93c719"
+}

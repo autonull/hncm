@@ -11,7 +11,7 @@ event-only resource path. `TODO9.md` is the research record.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO11.md` §3, `cml/reports/
   LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
-  `LITERAL-LMctx32m-p256-s0.md`, `PACK-PROBE-full.md`,
+  `LITERAL-LMconfirm-p256.md`, `PACK-SELECT.md`, `PACK-PROBE-full.md`,
   `TPACK-SCORE.md`, and `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
 - **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
@@ -68,10 +68,16 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
   costs 11,333 B = 0.1198 bpb once and needs event ≤0.361; it reaches 0.457
   at 32 MB/10k. The 256-span prefix costs 2,895 B = 0.0306 bpb and is the
   optimum: event 0.1290, literal 0.7850, charged total **0.9446**.
-- Matched 32 MB/10k, d192×4, event-context: 128 spans 0.9675 charged, 256
-  spans **0.9446**, 512 spans 0.9932, 1,024 spans 1.0999. Seeded 256-span
-  runs: 0.9446 (seed 0) / 0.9437 (seed 1). Unseeded run-to-run spread was
-  0.0027, so the seed call was added to `run()`.
+- **Pack size selected on held-out files, not the test.** Hold out every
+  7th file of the 32 MB prefix (284 files / 4.4 MB) and train on the other
+  1,703 files / 28.3 MB. Charged validation: 128 spans 0.7785, **256
+  0.7633**, 512 0.7954, 1,024 0.8577. The ranking matches the earlier
+  test bracket; 1,024 misses even +0.03 on validation. One test
+  confirmation with 256 spans: **0.9446** charged, round-trip OK.
+- Matched 32 MB/10k, d192×4, event-context on the test: 128 spans 0.9675,
+  256 spans **0.9446**, 512 spans 0.9932, 1,024 spans 1.0999. Seeded
+  256-span runs: 0.9446 (seed 0) / 0.9437 (seed 1). Unseeded run-to-run
+  spread was 0.0027, so the seed call was added to `run()`.
 - The 20k curve (32 MB, 1,024 spans) is still falling on validation:
   0.4492 / 0.3880 / 0.3688 / 0.3582 at 4k/8k/12k/16k. Test event at 20k is
   0.4221. The smaller pack wins without more steps.
@@ -106,9 +112,11 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
      and may still help, but the 256-span pack already clears the total.
 4. **P1b — pack table charged. Done; adopt 256 spans.**
    - Metric now reports `charged_bpb = total + 8*len(lex.blob())/n`.
+   - Selected on held-out files (284 files / 4.4 MB), not the test:
+     256 spans wins at 0.7633 charged; 1,024 misses. One test confirmation:
+     0.9446. See `PACK-SELECT.md`.
    - Keep `pack fit` (498 paying spans) as a product; the 256-span prefix
-     is the north-star pack. Add a one-command pack selection so the number
-     is reproducible.
+     is the north-star pack.
 5. **T3g — line-exactness layer. Next.**
    - Combine the span parse with the template/fill codec on the same test.
    - A line is exact when the template covers its fixed bytes and every fill
@@ -137,7 +145,7 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
 | **~~T3b2~~** | ~~curve, one variable~~ | done: 10k/20k, seq, d384, seeds | charged pass at 256 spans | done |
 | **~~T3d~~** | ~~event data scale~~ | done: 32 MB | 0.4221 event | done |
 | **~~T3e~~** | ~~context-aware events~~ | done: literal bytes as context | event 1.027 → 0.129 | done |
-| **~~P1b~~** | ~~pack table charged~~ | done: `charged_bpb`, 256 spans | 0.9446 | done |
+| **~~P1b~~** | ~~pack table charged~~ | done: file-level selection picks 256 | 0.9446 test, 0.7633 val | done |
 | **T3g** | template lines + spans share a table | one command, one score | exact lines ≥0.15, total ≤1.004 | 1 day |
 | **T3c** | factorized event output | cluster → suffix head | charged total ≤1.004 | 1 h |
 | **T3f** | model scale | d384×8 after T3g | charged total ≤1.004 | GPU-day |
