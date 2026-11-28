@@ -269,6 +269,7 @@ def run(
     no_byte: bool = False,
     dual: bool = False,
     no_ablated: bool = False,
+    only_byte: bool = False,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
@@ -290,8 +291,8 @@ def run(
     costs = bytecodec.literal_bits(bytecodec.FastByteCodec(trunk), test)
     trunk_bpb = float(costs.sum()) / max(len(test), 1)
     rows = []
-    arms = [("mixed", tr_ids, tr_mask)]
-    if not no_ablated:
+    arms = [] if only_byte else [("mixed", tr_ids, tr_mask)]
+    if not no_ablated and not only_byte:
         arms.append(("ablated", ab_tr_ids, ab_tr_mask))
     for name, ids, mask in arms:
         te = te_ids if name == "mixed" else ab_te_ids
@@ -340,7 +341,13 @@ def run(
         print(f"byte: {rows[-1]}", flush=True)
     elif not rows:
         raise SystemExit("literal-lm: no arms to run")
-    gain = rows[1]["literal_bpb"] - rows[0]["literal_bpb"] if len(rows) > 1 else 0.0
+    mixed = next((r for r in rows if r["arm"] == "mixed"), None)
+    ablated = next((r for r in rows if r["arm"] == "ablated"), None)
+    gain = (
+        ablated["literal_bpb"] - mixed["literal_bpb"]
+        if mixed is not None and ablated is not None
+        else 0.0
+    )
     total_gain = trunk_bpb - rows[0]["total_bpb"]
     text = "\n".join(
         [
@@ -371,11 +378,13 @@ def run(
             "",
             "## Read",
             "",
-            f"- mixed total bpb vs trunk: **{total_gain:+.4f}** "
+            f"- {rows[0]['arm']} total bpb vs trunk: **{total_gain:+.4f}** "
             f"(gate +0.03 regression: {'PASS' if total_gain >= -0.03 else 'MISS'}).",
-            f"- event context changes literal bits by **{gain:+.4f} bpb**."
-            if not no_ablated
-            else "- ablated control skipped.",
+            (
+                f"- event context changes literal bits by **{gain:+.4f} bpb**."
+                if mixed is not None and ablated is not None
+                else "- one-arm run; ablation not compared."
+            ),
             "- this is a small control model, not the 30-60M T3a run; "
             "the ablation isolates structural memory at equal size and steps.",
             "",

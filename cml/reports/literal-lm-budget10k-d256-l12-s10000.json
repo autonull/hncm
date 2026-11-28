@@ -1,0 +1,22 @@
+{
+ "rows": [
+  {
+   "arm": "mixed",
+   "literal_bpb": 6.712951935856871,
+   "total_bpb": 6.680068662276597,
+   "params": 10301440,
+   "seconds": 883.4
+  },
+  {
+   "arm": "byte",
+   "literal_bpb": 6.621223081713584,
+   "total_bpb": 6.621223081713584,
+   "params": 9596416,
+   "seconds": 292.5
+  }
+ ],
+ "gain": 0.0,
+ "trunk_bpb": 1.1090151020090673,
+ "total_gain": -5.571053560267529,
+ "git": "fade71a97bda33549f4e0dac6c634dcaee954317"
+}
