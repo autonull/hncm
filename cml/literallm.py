@@ -135,6 +135,7 @@ def run(
     layers: int = 4,
     heads: int = 4,
     seed: int = 0,
+    tag: str = "",
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
@@ -204,9 +205,9 @@ def run(
             "",
         ]
     )
-    cml.write_text(cml.REPORTS / "LITERAL-LM.md", text)
+    cml.write_text(cml.REPORTS / f"LITERAL-LM{tag}.md", text)
     cml.write_json(
-        cml.REPORTS / "literal-lm.json",
+        cml.REPORTS / f"literal-lm{tag}.json",
         {"rows": rows, "gain": gain, "git": cml.git_sha()},
     )
     print(text)

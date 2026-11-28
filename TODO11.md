@@ -5,14 +5,15 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `89 passed`; P2/T2/P1 landed in this commit.
+- `89 passed`; P1 and T1e landed in this commit.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
-  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`, and
+  `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
+  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2, T2, and P1 are done (§3). Next: T3a/T1e at small scale (GPU), or
-  RD1/PG1 on CPU. Never start a large run before the small control.
+- P2/T2/P1/T1e are done. Two literal scales miss, so stop the size
+  claim. Next: **RD1/PG1** on CPU. Do not train a larger literal model.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -48,8 +49,9 @@ install transfer, and two long-standing code tasks.
 - The exact long-fill codec is at size parity on the blob (**0.122-0.126
   B/B**) and compute-cheap; the table charge is the remaining product
   term.
-- Event-conditioned literals gain only **+0.0067 bpb** at 2.4M params;
-  the 0.03 gate needs scale or a stronger byte head.
+- Event-conditioned literals gain only **+0.0067 bpb** at 2.4M params; at
+  10.3M params the sign flips to **-0.0373 bpb**. Event identity does not
+  pay for literal bytes at these scales.
 - The shipped product is **Template Pack**: exact structure, provenance,
   search. It is an audit/install artifact, not a compressor.
 
@@ -62,11 +64,11 @@ install transfer, and two long-standing code tasks.
    near-parity literal cost. The next step is a trained code LM, not a
    codec.
 
-1. **T3a — exact-structural code LM** (GPU, 1-2 days). **Partial.**
+1. **T3a — exact-structural code LM** (GPU). **Deferred.**
    - The `cml codebench` control is committed: 24.3% coverage, 17.6%
      exact lines, 1.69 B/decision, hybrid 1.186 vs 1.143 bpb.
-   - The trained model is not run. Start at the smallest size that can
-     test the gate; do not open a large run first.
+   - T1e misses at two scales, so do not train a larger model for a size
+     claim. Reopen only with a mechanism that makes event identity pay.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -81,8 +83,11 @@ install transfer, and two long-standing code tasks.
      own pack. Net bpb is -0.038 at flat 21-bit fill ids: short fills do
      not pay, the structure does.
    - Not yet a cross-project test; the pack table is not charged.
-4. **T1e — literal scale** (GPU), allowed by T2. Small scale only:
-   2.4M -> 8M params, mixed vs ablated at 4k steps. Gate +0.03 bpb.
+4. **T1e — literal scale** (GPU). **Done; stopped.**
+   - 2.4M params (d192 x 4, 2k steps): **+0.0067 bpb**, miss.
+   - 10.3M params (d256 x 12, 4k steps): **-0.0373 bpb**, miss.
+   - Two scales miss; event identity does not pay for literal bytes.
+     Stop the size claim and keep the pack product.
 5. **P1 — pack-doctor end to end** (3 h). **Done; default fails.**
    - New path: `cml memory-probe --pack` parses held-out code with an
      installed pack and charges pack bytes once per file.
@@ -106,10 +111,10 @@ install transfer, and two long-standing code tasks.
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3a** | exact-structural code LM | `cml codebench` + trained model | control done; model not run | small GPU run |
+| **T3a** | exact-structural code LM | `cml codebench` + trained model | control done; deferred after T1e | — |
 | ~~**P2**~~ | Template Pack over MCP | `cml tpack --diff` + MCP | **done; exact diff, list/read/search** | done |
 | ~~**T2**~~ | pack install transfer | `cml tpack --score --pack a --repo b` | **done; +0.163 literal bpb, net -0.038** | done |
-| **T1e** | literal model scales | `cml literal-lm --steps 4000 --d 384` | +0.03 bpb vs ablated | small GPU run |
+| ~~**T1e**~~ | literal model scales | `cml literal-lm --steps 4000 --d 256 --layers 12` | **done; +0.0067 / -0.0373, miss** | done |
 | ~~**P1**~~ | fitted pack pays | `cml pack fit` + `memory-probe --pack` | **done; default 1.298 fails, free-id 256 0.884 passes** | done |
 | **RD1** | multi-file repo delta | `cml repo-delta --repo --path` | 100 pairs apply+verify | 1 CPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
@@ -131,15 +136,16 @@ install transfer, and two long-standing code tasks.
 
 ## 6. Definition of done
 
-This session added **P2 (pack MCP + diff)**, **T2 (install transfer)**, and
-**P1 (pack probe)**. The exact memory suite and the pack product stay
-green. T2 shows installed structure transfers at the literal gate. P1
-shows the shipped pack pays, but the plan's fitted-pack command fails
-because the ranker charges ids that the free-id probe never pays.
+This session added **P2 (pack MCP + diff)**, **T2 (install transfer)**,
+**P1 (pack probe)**, and **T1e (literal scale)**. The exact memory suite
+and the pack product stay green. T2 shows installed structure transfers
+at the literal gate. P1 shows the shipped pack pays; the plan's fitted
+pack fails on a cost-model mismatch. T1e misses at two scales
+(+0.0067 then -0.0373 bpb), so the template line is a compute/audit
+product, not a size win.
 
-The next session is **T3a/T1e at small scale** (GPU) or **RD1/PG1** on
-CPU. Do not open a large run first. If T1e misses at 2.4M -> 8M, stop the
-size claim and keep the template line as a compute/audit product.
+The next session is **RD1/PG1** on CPU. Do not train a larger literal
+model and do not reopen the pack size claim without a new mechanism.
 
 ## 7. Commands
 
@@ -152,7 +158,7 @@ uv run cml tpack --diff /tmp/a.tpack /tmp/b.tpack
 uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
 uv run cml mcp --pack /tmp/a.tpack
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
-  --steps 2000 --seq 256 --d 192 --layers 4 --batch 32
+  --steps 4000 --seq 256 --d 256 --layers 12 --batch 32 --tag=d256-l12-s4000
 uv run cml fill-copy --train-bytes 2000000 --test-bytes 100000 \
   --min-fill 16 --min-count 16 --max-n 10 --max-holes 2 --min-fixed 16
 uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
@@ -170,7 +176,8 @@ uv run cml patch --base B --diff D --expect E
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`.
+  `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
+  `TPACK-SCORE.md`, `PACK-PROBE-*.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.
