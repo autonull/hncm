@@ -6,8 +6,8 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `91 passed`; previous code commit `6fc9c4f`; this round adds context
-  events, the charged-total gate, the val curve, and seeding.
+- `91 passed`; last code commit `19258a5`; this round adds context events,
+  the charged-total gate, the val curve, and seeding.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO11.md` §3, `cml/reports/
   LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
