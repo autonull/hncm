@@ -14,8 +14,9 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
 - P2/T2/P1/T1e/RD1 are done. **T3a is open and has a path**: at 10.3M/4k,
-  2 MB gap 0.343, **8 MB gap 0.022** vs a same-size byte LM. Next: 48 MB
-  at 4k, not params or steps.
+  2 MB gap 0.343, **8 MB gap 0.022** vs a same-size byte LM. The 48 MB run
+  needs ~24k steps (>1 GPU-hour) and OOMs at 4k/batch 32; it is not a quick
+  screen.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -88,8 +89,11 @@ install transfer, and two long-standing code tasks.
    - Data scale at 10.3M/4k: 2 MB mixed 3.712 / byte 3.369 (gap 0.343);
      **8 MB mixed 1.661 / byte 1.639 (gap 0.022)**. Data closes the
      same-size gap; the trunk is still 0.552 ahead.
-   - Next: full 48 MB train at 4k, then decide whether params are the
-     remaining gap. Do not scale params first.
+   - 48 MB at 4k is not a fair test: it is only 0.68 passes and OOMs at
+     batch 32. A data test must scale steps with data (48 MB needs ~24k
+     steps). That is >1 GPU-hour.
+   - Decision: the next T3a step is a compute trade, not a quick screen.
+     Keep the exact codec/pack product unless that run is funded.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -174,8 +178,10 @@ both arms on 2 MB. **More data closes the same-size gap**: at 4k,
 mixed **1.661** / byte **1.639** (gap 0.022). The trunk is still 0.552
 ahead.
 
-Next: full 48 MB train at 4k, then decide whether params are the
-remaining gap. Do not scale params first.
+Next: the 48 MB run needs ~24k steps to reach the same number of passes
+(4) as the 8 MB result. That is >1 GPU-hour and OOMs at batch 32 with the
+full vocabulary. Do not run it as a quick test or report a 48 MB/4k number.
+Keep the exact codec/pack product unless the compute trade is funded.
 
 ## 7. Commands
 
@@ -195,8 +201,8 @@ uv run cml literal-lm --d 256 --layers 12 --steps 10000 \
   --no-ablated --tag=budget10k
 uv run cml literal-lm --d 256 --layers 12 --steps 4000 \
   --train-bytes 8000000 --no-ablated --tag=data8m
-uv run cml literal-lm --d 256 --layers 12 --steps 4000 \
-  --train-bytes 48000000 --no-ablated --tag=data48m
+# 48 MB needs ~24k steps for the same 4 passes and OOMs at batch 32;
+# do not list it as a screen. Cap vocabulary or fund the long run first.
 uv run cml literal-lm --d 192 --layers 4 --steps 1000 \
   --dual --no-byte --tag=screen-dual
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
