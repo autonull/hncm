@@ -9,6 +9,7 @@ the value of the event state.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from collections import Counter
@@ -488,6 +489,8 @@ def run_pack_events(
             rebuilt += units[sym]
             pos += len(units[sym])
     roundtrip = bytes(rebuilt) == test
+    digest = hashlib.sha256(bytes(rebuilt)).hexdigest()
+    pack_sha = hashlib.sha256(lex.blob()).hexdigest()
     exact = lines_total = off = 0
     for line in test.split(b"\n"):
         if not line:
@@ -497,6 +500,11 @@ def run_pack_events(
         exact += not bool(te_lit[off : off + len(line)].any())
         off += len(line) + 1
     exact_lines = exact / max(lines_total, 1)
+    model_line = (
+        f"- model `{cml.RUNS / f'struct-{tag}'}/model.pt`; config bound to the pack"
+        if tag
+        else None
+    )
     lines = [
         "# Pack events: trained structure on a shipped pack",
         "",
@@ -518,6 +526,8 @@ def run_pack_events(
         f"`{len(lex.blob()):,}` B = {pack_bpb:.4f} bpb once",
         f"- exact lines {exact:,}/{lines_total:,} = {exact_lines:.3f}; "
         f"round-trip {'OK' if roundtrip else 'FAIL'}",
+        f"- decode digest `{digest[:16]}`; pack sha `{pack_sha[:16]}`",
+        *([model_line] if model_line else []),
         "",
         "## Read",
         "",
@@ -533,6 +543,22 @@ def run_pack_events(
         f"Took {secs:.0f} s on one GPU (plus frozen-trunk eval).",
         "",
     ]
+    if tag:
+        run_dir = cml.RUNS / f"struct-{tag}"
+        cfg = {
+            "d": d,
+            "layers": layers,
+            "heads": heads,
+            "seq": seq,
+            "vocab": model.tok.num_embeddings,
+            "event_context": event_context,
+            "pack": str(pack_path),
+            "pack_sha": pack_sha,
+            "digest": digest,
+        }
+        run_dir.mkdir(parents=True, exist_ok=True)
+        torch.save({"cfg": cfg, "state": model.state_dict()}, run_dir / "model.pt")
+        cml.write_json(run_dir / "config.json", cfg)
     text = "\n".join(lines)
     cml.write_text(cml.REPORTS / f"LITERAL-LM{tag}.md", text)
     cml.write_json(
@@ -553,6 +579,8 @@ def run_pack_events(
             "charged_bpb": charged_bpb,
             "exact_lines": exact_lines,
             "roundtrip": roundtrip,
+            "digest": digest,
+            "pack_sha": pack_sha,
             "params": sum(p.numel() for p in model.parameters()),
             "seconds": secs,
             "event_context": event_context,

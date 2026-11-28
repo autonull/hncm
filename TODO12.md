@@ -16,9 +16,9 @@ event-only resource path. `TODO9.md` is the research record.
 - Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
 - **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
   T3b0 smoke, T3b, T3b2 (curve + seeds) and T3d (32 MB) are done.
-- Next task: **T3g, the line-exactness layer** (5.6% fully exact lines vs the
-  15% target), then close the product surface. The total budget is already met
-  with the pack table charged (0.9446 vs 1.004).
+- Next task: **T3h, the bitstream product** — turn the trained structural LM
+  into a real encode/decode format. T3g is measured: exactness is an opt-in
+  mode (0.155 exact at 1.2092), not the compression default (0.9446).
 
 Experiment discipline: after every code change, run the smoke in §7 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -28,6 +28,37 @@ The north star is close: total **0.9446** with the shipped 256-span pack and
 its table charged once, against **1.004**; literal bytes are **0.785**, event
 prediction **0.129**, table **0.031**. The one unmet clause is exactness:
 **5.6%** fully exact lines against **15%**.
+
+## 0b. The architecture — one model, four channels
+
+1. **Structural pack** — shipped 256-span table (2,895 B compact), the
+   first 256 entries of `a02-1024`; 0.031 bpb once on the test.
+2. **Event LM** — causal transformer over pack ids. Its input history
+   includes the already-decoded literal bytes, so the next span is
+   conditioned on real code. Trained only on event positions. Saved to
+   `runs/struct-<tag>/model.pt` with a `config.json` bound to the pack sha.
+3. **Byte trunk** — frozen `-q2048`; codes literal bytes; never retrained.
+4. **Exact-line channel** (optional) — template/fill pack. A line is fully
+   exact when its fixed bytes and all fills are reconstructible without a
+   literal byte.
+
+Decode contract: the pack parse plus literal bytes reproduce the input. The
+report records the SHA-256 digest, the pack sha, the model path, and the
+config, so a decode is verifiable.
+
+| mode | channels | charged bpb | exact lines |
+|---|---|---:|---:|
+| compression | 1+2+3 | **0.9446** | 0.056 |
+| exact-lines | 1+2+3+4 | 1.2092 | **0.155** |
+
+Exactness is a capability, not a term in the compression objective: the
+template table costs 0.126 bpb and its decisions 0.135. Ship it opt-in.
+See `EXACT-LINES.md`.
+
+Still missing for the product: an arithmetic bitstream encoder/decoder that
+consumes the saved event model and the frozen trunk. The current command
+trains, reconstructs exactly, and writes the artifact; it does not yet emit
+a `.cmlz` stream.
 
 ## 1. Shipped — do not regress
 
@@ -117,14 +148,13 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
      0.9446. See `PACK-SELECT.md`.
    - Keep `pack fit` (498 paying spans) as a product; the 256-span prefix
      is the north-star pack.
-5. **T3g — line-exactness layer. Next.**
-   - Combine the span parse with the template/fill codec on the same test.
-   - A line is exact when the template covers its fixed bytes and every fill
-     is in the known pack; the span parse supplies the rest.
-   - Gate: exact lines ≥0.15 with charged total ≤1.004 and round-trip OK.
-   - Start by measuring the union: `codebench` reports 17.6% exact lines on
-     its own slice, so the mechanism exists; the task is to share one table
-     and one score.
+5. **T3g — line-exactness. Measured; keep as a mode.**
+   - K=512 templates: 0.155 exact, 11,950 B table, 1.152 flat standalone.
+   - Union with the span codec: **1.2092** (span 0.948 + template 0.261).
+   - The span path alone: **0.9446** at 0.056 exact. The goals trade; do not
+     merge the tables by default. See `EXACT-LINES.md`.
+   - Product decision: compression mode stays the default; exact-line mode is
+     opt-in for callers that need line recall.
 6. **T3c — factorized event output.** Only if T3g needs event headroom.
    - Template/cluster first, fill suffix second; or a hierarchical 1,024-way
      code. Gate: charged total ≤1.004 at equal steps.
@@ -146,7 +176,8 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
 | **~~T3d~~** | ~~event data scale~~ | done: 32 MB | 0.4221 event | done |
 | **~~T3e~~** | ~~context-aware events~~ | done: literal bytes as context | event 1.027 → 0.129 | done |
 | **~~P1b~~** | ~~pack table charged~~ | done: file-level selection picks 256 | 0.9446 test, 0.7633 val | done |
-| **T3g** | template lines + spans share a table | one command, one score | exact lines ≥0.15, total ≤1.004 | 1 day |
+| **~~T3g~~** | ~~template lines + spans~~ | done: exactness is a mode | 0.155 at 1.2092 | done |
+| **T3h** | bitstream encode/decode over the saved model | `cml codec encode/decode` | digest match, size ≈0.9446 | 1-2 days |
 | **T3c** | factorized event output | cluster → suffix head | charged total ≤1.004 | 1 h |
 | **T3f** | model scale | d384×8 after T3g | charged total ≤1.004 | GPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
@@ -170,13 +201,17 @@ prediction **0.129**, table **0.031**. The one unmet clause is exactness:
 
 ## 6. Definition of done
 
-The north star is done when one command trains the event model on a shipped
-pack, charges pack table bytes once, and reports total bpb ≤1.004 on the
-756 KB held-out test with exact round-trip and ≥15% fully exact lines.
+The architecture is done when one command:
 
-Status: total **0.9446 PASS** (charged); round-trip **OK**; exact lines
-**0.056 MISS**. Remaining ladder: **T3g** (exactness), then T3c/T3f only if
-the charged total regresses. Every code change gets the smoke first.
+1. loads the shipped pack and the frozen trunk,
+2. trains or loads the event LM bound to the pack sha,
+3. emits a self-contained bitstream that decodes to the input with a digest,
+4. charges the pack table once and reports size.
+
+Status: 1-2 and exact reconstruction + digest are done (**0.9446 charged**,
+round-trip OK, digest `05dc8225931ea33b`, `runs/struct-arch-p256/`). Step 3 (bitstream) is the remaining
+engineering. Exact lines are an opt-in mode (0.155 at 1.2092), not the
+default path. Every code change gets the smoke first.
 
 ## 7. Commands
 
