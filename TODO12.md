@@ -6,8 +6,9 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `91 passed`; last code commit `19258a5`; this round adds context events,
-  the charged-total gate, the val curve, and seeding.
+- `93 passed`; last code commit `cccd622`; this round adds context events,
+  the charged-total gate, the val curve, seeding, and the pack-token
+  generative LM.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO11.md` §3, `cml/reports/
   LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
@@ -16,9 +17,9 @@ event-only resource path. `TODO9.md` is the research record.
 - Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
 - **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
   T3b0 smoke, T3b, T3b2 (curve + seeds) and T3d (32 MB) are done.
-- Next task: **T3h, the bitstream product** — turn the trained structural LM
-  into a real encode/decode format. T3g is measured: exactness is an opt-in
-  mode (0.155 exact at 1.2092), not the compression default (0.9446).
+- Next: **T3h** — the bitstream format and the token/time-matched control.
+  The generative architecture is working (`cml struct-lm`); exactness is an
+  opt-in mode (0.155 exact at 1.2092), not the compression default.
 
 Experiment discipline: after every code change, run the smoke in §7 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -59,6 +60,23 @@ Still missing for the product: an arithmetic bitstream encoder/decoder that
 consumes the saved event model and the frozen trunk. The current command
 trains, reconstructs exactly, and writes the artifact; it does not yet emit
 a `.cmlz` stream.
+
+## 0c. Generative mode — the end-to-end LM
+
+`cml struct-lm` trains a causal transformer on the **full parsed stream**
+(pack spans + byte tokens) and samples. A span token expands to its bytes,
+so generation decodes to text. Same data, steps, and params:
+
+| variant | vocab | params | train tokens | val bits/byte |
+|---|---:|---:|---:|---:|
+| bytes (control) | 256 | 4,864,000 | 32.0M | 1.3273 |
+| pack-256 + bytes | 512 | 4,929,536 | 22.0M | 1.2643 |
+| **pack-1,024 + bytes** | **1,280** | **5,126,144** | **16.9M** | **1.2353** |
+
+Samples and caveats: `reports/STRUCT-LM.md`. The pack variants generate
+coherent docstring-style Python. At equal steps they are 4.7%/6.9% below
+the byte control, but the pack stream sees 1.45×/1.90× more bytes per step;
+run a token/time-matched control before a power claim.
 
 ## 1. Shipped — do not regress
 
@@ -155,7 +173,14 @@ a `.cmlz` stream.
      merge the tables by default. See `EXACT-LINES.md`.
    - Product decision: compression mode stays the default; exact-line mode is
      opt-in for callers that need line recall.
-6. **T3c — factorized event output.** Only if T3g needs event headroom.
+6. **T3h — generative stream. Done; bitstream next.**
+   - `cml struct-lm` trains and samples end-to-end: byte 1.3273,
+     pack-256 1.2643, pack-1024 **1.2353** bits/byte at 10k steps.
+   - Artifacts: `runs/struct-lm-<tag>/` (model, config, sample).
+   - Caveat: pack streams see more bytes per step. Run a token/time-matched
+     control before a power claim.
+   - Remaining: arithmetic encode/decode over the same token stream.
+7. **T3c — factorized event output.** Only if T3g needs event headroom.
    - Template/cluster first, fill suffix second; or a hierarchical 1,024-way
      code. Gate: charged total ≤1.004 at equal steps.
 7. **T3e — context-aware events. Done** (this round's main result).
@@ -177,7 +202,8 @@ a `.cmlz` stream.
 | **~~T3e~~** | ~~context-aware events~~ | done: literal bytes as context | event 1.027 → 0.129 | done |
 | **~~P1b~~** | ~~pack table charged~~ | done: file-level selection picks 256 | 0.9446 test, 0.7633 val | done |
 | **~~T3g~~** | ~~template lines + spans~~ | done: exactness is a mode | 0.155 at 1.2092 | done |
-| **T3h** | bitstream encode/decode over the saved model | `cml codec encode/decode` | digest match, size ≈0.9446 | 1-2 days |
+| **T3h** | bitstream + matched control | `cml struct-lm`; `cml codec` | digest match; fair power claim | 1-2 days |
+| **~~T3g-gen~~** | ~~generative pack LM~~ | done: `cml struct-lm` | 3 variants train + sample | done |
 | **T3c** | factorized event output | cluster → suffix head | charged total ≤1.004 | 1 h |
 | **T3f** | model scale | d384×8 after T3g | charged total ≤1.004 | GPU-day |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
@@ -240,6 +266,12 @@ uv run cml literal-lm --events-only --event-context --curve \
   --pack runs/a02-1024/artifacts/pack.bin \
   --d 192 --layers 4 --heads 4 --steps 20000 \
   --train-bytes 32000000 --test-bytes 756752 --tag=ctx32m-20k-curve
+uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
+  --d 256 --layers 6 --heads 8 --steps 10000 --tag=pack-256
+uv run cml struct-lm --pack runs/a02-1024/artifacts/pack.bin \
+  --d 256 --layers 6 --heads 8 --steps 10000 --tag=pack-1024
+uv run cml struct-lm --byte-only --d 256 --layers 6 --heads 8 \
+  --steps 10000 --tag=bytes
 uv run cml repo-delta --repo R --sample 100 --seed 0
 uv run cml patch --base B --diff D --expect E
 ```

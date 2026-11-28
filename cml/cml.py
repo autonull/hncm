@@ -8859,6 +8859,26 @@ def main(argv: list[str] | None = None) -> int:
     ll.add_argument("--pack", type=Path)
     ll.add_argument("--event-context", action="store_true")
     ll.add_argument("--curve", action="store_true")
+    sl = sub.add_parser("struct-lm")
+    sl.add_argument(
+        "--pack", type=Path, default=Path("runs/a02-256/artifacts/pack.bin")
+    )
+    sl.add_argument("--train-bytes", type=int, default=32_000_000)
+    sl.add_argument("--test-bytes", type=int, default=756_752)
+    sl.add_argument("--d", type=int, default=256)
+    sl.add_argument("--layers", type=int, default=6)
+    sl.add_argument("--heads", type=int, default=8)
+    sl.add_argument("--steps", type=int, default=10_000)
+    sl.add_argument("--batch", type=int, default=32)
+    sl.add_argument("--seq", type=int, default=256)
+    sl.add_argument("--lr", type=float, default=3e-4)
+    sl.add_argument("--seed", type=int, default=0)
+    sl.add_argument("--tag", default="")
+    sl.add_argument("--prompt", default="def ")
+    sl.add_argument("--max-new", type=int, default=240)
+    sl.add_argument("--temperature", type=float, default=0.8)
+    sl.add_argument("--top-k", type=int, default=40)
+    sl.add_argument("--byte-only", action="store_true")
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -9310,6 +9330,28 @@ def main(argv: list[str] | None = None) -> int:
             a.pack,
             a.event_context,
             a.curve,
+        )
+    if a.cmd == "struct-lm":
+        import structlm
+
+        return structlm.run(
+            a.pack,
+            a.train_bytes,
+            a.test_bytes,
+            a.d,
+            a.layers,
+            a.heads,
+            a.steps,
+            a.batch,
+            a.seq,
+            a.lr,
+            a.seed,
+            a.tag,
+            a.prompt.encode(),
+            a.max_new,
+            a.temperature,
+            a.top_k,
+            a.byte_only,
         )
     if a.cmd == "tpack":
         import tpack
