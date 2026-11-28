@@ -14,8 +14,8 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
 - P2/T2/P1/T1e/RD1 are done. **T3a is open**: vocab cap 64 gives 3.546
-  total vs 3.369 for a same-size byte LM. Next: an auxiliary byte
-  objective at 2.4M, not more params.
+  total vs 3.369 byte; a dual head is worse. Next: budget/context parity
+  or stop the trained-LM line.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -78,8 +78,10 @@ install transfer, and two long-standing code tasks.
    - Vocab cap 64 at d256 x 12/4k recovers 0.166 of the 0.343 gap
      (**3.546** total) but is still 0.177 behind the byte control.
      Dilution is partial; the event objective still steals byte capacity.
-   - Next: add an auxiliary byte objective or a per-type output head at
-     2.4M, then match the byte control (3.28) before any 10M run.
+   - A per-type dual head at d192 x 4/1k is worse: **3.790** vs 3.301
+     tied and 3.281 byte. Reject the dual head at this budget.
+   - Next: budget/context parity for tied mixed vs byte, or stop the
+     trained-LM line. Do not add more heads.
 2. **P2 — Template Pack MCP + diff**. **Done.**
    - `cml tpack --diff` reports exact added/removed/changed template and
      fill sets; two equal packs diff to zero.
@@ -153,14 +155,13 @@ install transfer, and two long-standing code tasks.
 
 T3a is the north star and is **not achieved**:
 - 10.3M, full vocab: mixed **3.712**, byte LM **3.369**, trunk **1.109**.
-- 9.7M, vocab 64: mixed **3.546** (0.166 better), still **0.177 behind**
-  the byte control.
-Vocabulary dilution is partial. Event prediction still competes with the
-byte fallback.
+- 9.7M, vocab 64: mixed **3.546**, still **0.177 behind** byte.
+- 2.4M screens: tied 3.301, vocab 64 **3.273**, byte 3.281, dual head
+  **3.790**.
 
-Next: an auxiliary byte loss or a per-type output head at **2.4M**, cheap
-enough to iterate. Match the byte control (3.28) before scaling. Do not
-run 30-60M yet.
+No cheap head or vocabulary fix closes the gap. The next fair test is
+training budget/context parity for tied mixed vs byte, or a decision to
+stop the trained-LM line. Do not add more heads or scale params.
 
 ## 7. Commands
 
@@ -174,6 +175,8 @@ uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
 uv run cml mcp --pack /tmp/a.tpack
 uv run cml literal-lm --d 192 --layers 4 --steps 1000 \
   --max-fills 64 --no-byte --tag=screen-vocab64
+uv run cml literal-lm --d 192 --layers 4 --steps 1000 \
+  --dual --no-byte --tag=screen-dual
 uv run cml literal-lm --train-bytes 2000000 --test-bytes 100000 \
   --steps 4000 --seq 256 --d 256 --layers 12 --batch 32 \
   --tag=t3a-controls-d256-l12-s4000
@@ -197,8 +200,8 @@ uv run cml patch --base B --diff D --expect E
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
   `LITERAL-LM.md`, `LITERAL-LM-t3a-controls-d256-l12-s4000.md`,
-  `LITERAL-LM-t3a-vocab64-d256-l12-s4000.md`, `TPACK.md`,
-  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
+  `LITERAL-LM-t3a-vocab64-d256-l12-s4000.md`, `LITERAL-LM-screen-dual.md`,
+  `TPACK.md`, `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.

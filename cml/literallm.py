@@ -10,10 +10,12 @@ the value of the event state.
 from __future__ import annotations
 
 import math
+import time
 from collections import Counter
 from dataclasses import dataclass
 
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
 import cml
@@ -149,6 +151,109 @@ def total_bits(model: cml.Trunk, ids: torch.Tensor, seq: int, batch: int) -> flo
     return bits
 
 
+class DualTrunk(cml.Trunk):
+    """Event softmax on the structural vocab plus a 256-way byte head."""
+
+    def __init__(
+        self, vocab: int, d: int, layers: int, heads: int, seq: int, events: int
+    ):
+        super().__init__(vocab, d, layers, heads, seq)
+        self.events = events
+        self.byte_out = nn.Linear(d, 256, bias=False)
+
+    def heads(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        h = self.hidden(x)
+        return F.linear(h, self.tok.weight)[..., : self.events], self.byte_out(h)
+
+
+def _dual_targets(target: torch.Tensor, byte_offset: int):
+    is_byte = target >= byte_offset
+    return (
+        torch.where(is_byte, -100, target),
+        torch.where(is_byte, target - byte_offset, -100),
+    )
+
+
+def dual_loss(model: DualTrunk, x: torch.Tensor, byte_offset: int) -> torch.Tensor:
+    ev_logits, byte_logits = model.heads(x[:, :-1])
+    ev_target, byte_target = _dual_targets(x[:, 1:], byte_offset)
+    ev = F.cross_entropy(
+        ev_logits.reshape(-1, byte_offset),
+        ev_target.reshape(-1),
+        ignore_index=-100,
+    )
+    by = F.cross_entropy(
+        byte_logits.reshape(-1, 256),
+        byte_target.reshape(-1),
+        ignore_index=-100,
+    )
+    return ev + by
+
+
+def train_dual(
+    model: DualTrunk,
+    wins: torch.Tensor,
+    steps: int,
+    batch: int,
+    lr: float,
+    byte_offset: int,
+) -> float:
+    opt = torch.optim.AdamW(
+        model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.1
+    )
+    warmup = max(1, min(100, steps // 20))
+    span = max(1, steps - warmup)
+
+    def lr_at(step: int) -> float:
+        if step < warmup:
+            return (step + 1) / warmup
+        p = min(1.0, (step - warmup) / span)
+        return 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * p))
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
+    model.train()
+    started = time.time()
+    for step in range(steps):
+        idx = torch.randint(0, wins.size(0), (batch,))
+        x = wins[idx].cuda(non_blocking=True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            loss = dual_loss(model, x, byte_offset)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        sched.step()
+    torch.cuda.synchronize()
+    return time.time() - started
+
+
+def dual_bits(
+    model: DualTrunk, ids: torch.Tensor, seq: int, batch: int, byte_offset: int
+) -> float:
+    wins = ids.unfold(0, seq + 1, seq).contiguous()
+    model.eval()
+    bits = 0.0
+    with torch.no_grad():
+        for x in wins.split(batch):
+            x = x.cuda()
+            ev_logits, byte_logits = model.heads(x[:, :-1])
+            ev_target, byte_target = _dual_targets(x[:, 1:], byte_offset)
+            ev = F.cross_entropy(
+                ev_logits.reshape(-1, byte_offset),
+                ev_target.reshape(-1),
+                reduction="none",
+                ignore_index=-100,
+            )
+            by = F.cross_entropy(
+                byte_logits.reshape(-1, 256),
+                byte_target.reshape(-1),
+                reduction="none",
+                ignore_index=-100,
+            )
+            bits += float((ev.double().sum() + by.double().sum())) / math.log(2)
+    return bits
+
+
 def run(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -162,6 +267,7 @@ def run(
     tag: str = "",
     max_fills: int = 0,
     no_byte: bool = False,
+    dual: bool = False,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train = corpus.train[:train_bytes]
@@ -187,13 +293,22 @@ def run(
         ("mixed", tr_ids, tr_mask),
         ("ablated", ab_tr_ids, ab_tr_mask),
     ):
-        model = cml.Trunk(vocab.size, d, layers, heads, seq).cuda()
-        wins = cml.windows(ids, seq)
-        secs = cml.train_loop(model, wins, steps, batch, 3e-4)
         te = te_ids if name == "mixed" else ab_te_ids
-        tm = te_mask if name == "mixed" else ab_te_mask
-        bits, nbytes = literal_bits(model, te, tm, seq, batch)
-        total = total_bits(model, te, seq, batch)
+        if dual:
+            model = DualTrunk(
+                vocab.size, d, layers, heads, seq, vocab.byte_offset
+            ).cuda()
+            wins = cml.windows(ids, seq)
+            secs = train_dual(model, wins, steps, batch, 3e-4, vocab.byte_offset)
+            total = dual_bits(model, te, seq, batch, vocab.byte_offset)
+            bits, nbytes = total, len(test)
+        else:
+            model = cml.Trunk(vocab.size, d, layers, heads, seq).cuda()
+            wins = cml.windows(ids, seq)
+            secs = cml.train_loop(model, wins, steps, batch, 3e-4)
+            tm = te_mask if name == "mixed" else ab_te_mask
+            bits, nbytes = literal_bits(model, te, tm, seq, batch)
+            total = total_bits(model, te, seq, batch)
         rows.append(
             {
                 "arm": name,
@@ -238,6 +353,11 @@ def run(
             f"batch {batch}, {steps} steps",
             "- mixed: template and fill ids; ablated: one EVENT token and "
             "byte fallback for every fill",
+            (
+                "- head: dual (event softmax plus a 256-way byte head)"
+                if dual
+                else "- head: tied full-vocab softmax"
+            ),
             f"- reference trunk `{trunk_run}`: {trunk_bpb:.4f} bpb",
             "",
             "| arm | literal bpb | total bpb | params | seconds |",
