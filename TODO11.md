@@ -5,15 +5,15 @@ stays as the record of B1/T0-T1d/TP1. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `89 passed`; P1 and T1e landed in this commit.
+- `90 passed`; P1, T1e, and RD1 landed in this commit.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `TODO10.md` §2, `cml/reports/FILL-COPY.md`,
   `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
-  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, and
+  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1d. Their rows are recorded.
-- P2/T2/P1/T1e are done. Two literal scales miss, so stop the size
-  claim. Next: **RD1/PG1** on CPU. Do not train a larger literal model.
+- P2/T2/P1/T1e/RD1 are done. Next: **PG1** (patch-guard breadth). Do not
+  train a larger literal model or reopen the pack size claim.
 
 The exact-memory products are green. The template line has a working
 exact codec and a shipped product. The open work is productization,
@@ -100,10 +100,14 @@ install transfer, and two long-standing code tasks.
      5,625 B, total **0.884**, +0.381 vs trunk, -0.090 vs copy, 2.31x.
    - Next: choose one cost model and prune by marginal parse coverage,
      not independent span net.
-6. **RD1 — repo-delta multi-file** (1 day).
-   - `cml repo-delta --repo R --path P --before A --after B --out O`.
-   - Gate: apply + verify on 100 random commit pairs.
-7. **PG1 — patch-guard breadth** (1 day).
+6. **RD1 — repo-delta multi-file**. **Done.**
+   - `cml repo-delta --repo R --before A --after B --out O` walks the
+     tree and writes one container plus a JSON manifest.
+   - `--sample 100` samples parent pairs, decodes, and checks every blob
+     against the after tree.
+   - Gate: **100/100 exact**; 689 files, 22.7 MB raw -> 2.75 MB delta
+     (8.3x), 555 s CPU.
+7. **PG1 — patch-guard breadth** (1 day). **Next.**
    - `git apply` mode, binary patches, 100 random diffs.
    - Gate: exact or a clear refusal, never a silent wrong byte.
 
@@ -116,7 +120,7 @@ install transfer, and two long-standing code tasks.
 | ~~**T2**~~ | pack install transfer | `cml tpack --score --pack a --repo b` | **done; +0.163 literal bpb, net -0.038** | done |
 | ~~**T1e**~~ | literal model scales | `cml literal-lm --steps 4000 --d 256 --layers 12` | **done; +0.0067 / -0.0373, miss** | done |
 | ~~**P1**~~ | fitted pack pays | `cml pack fit` + `memory-probe --pack` | **done; default 1.298 fails, free-id 256 0.884 passes** | done |
-| **RD1** | multi-file repo delta | `cml repo-delta --repo --path` | 100 pairs apply+verify | 1 CPU-day |
+| ~~**RD1**~~ | multi-file repo delta | `cml repo-delta --sample 100` | **done; 100/100 exact, 8.3x** | done |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
 | ~~**TP1**~~ | Template Pack | `cml tpack` | **shipped** | done |
 | ~~**T1a-d**~~ | event/template pilots | `cml event-lm`, `literal-lm`, `fill-copy` | **recorded** | done |
@@ -137,15 +141,16 @@ install transfer, and two long-standing code tasks.
 ## 6. Definition of done
 
 This session added **P2 (pack MCP + diff)**, **T2 (install transfer)**,
-**P1 (pack probe)**, and **T1e (literal scale)**. The exact memory suite
-and the pack product stay green. T2 shows installed structure transfers
-at the literal gate. P1 shows the shipped pack pays; the plan's fitted
-pack fails on a cost-model mismatch. T1e misses at two scales
-(+0.0067 then -0.0373 bpb), so the template line is a compute/audit
-product, not a size win.
+**P1 (pack probe)**, **T1e (literal scale)**, and **RD1 (repo delta)**.
+T2 shows installed structure transfers at the literal gate. P1 shows the
+shipped pack pays; the plan's fitted pack fails on a cost-model mismatch.
+T1e misses at two scales (+0.0067 then -0.0373 bpb), so the template line
+is a compute/audit product, not a size win. RD1 verifies 100/100 sampled
+commit pairs exactly.
 
-The next session is **RD1/PG1** on CPU. Do not train a larger literal
-model and do not reopen the pack size claim without a new mechanism.
+The next session is **PG1** (patch-guard breadth). Do not train a larger
+literal model and do not reopen the pack size claim without a new
+mechanism.
 
 ## 7. Commands
 
@@ -168,6 +173,8 @@ uv run cml pack fit runs/a02-1024/artifacts/pack.bin \
 uv run cml memory-probe --pack /tmp/pack-fit.bin --copy-bpb 0.974
 uv run cml memory-probe --oracle --bytes 756752 --sizes 256,1024,4096
 uv run cml repo-delta --repo R --path P --before A --after B --out O
+uv run cml repo-delta --repo R --before A --after B --out O   # whole tree
+uv run cml repo-delta --repo R --sample 100 --seed 0          # verify gate
 uv run cml patch --base B --diff D --expect E
 ```
 
@@ -177,7 +184,7 @@ uv run cml patch --base B --diff D --expect E
 - `TODO9.md` §15-16: copy-head and template-fill research.
 - `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
   `LITERAL-LM.md`, `LITERAL-LM-d256-l12-s4000.md`, `TPACK.md`,
-  `TPACK-SCORE.md`, `PACK-PROBE-*.md`.
+  `TPACK-SCORE.md`, `PACK-PROBE-*.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
 - `cml/reports/MCP.md`, `REPO-INDEX.md`, `PACK-FIT.md`.
 - `cml/reports/COPY-LM-JOINT.md`: verified copy result.

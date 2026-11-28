@@ -9115,10 +9115,12 @@ def main(argv: list[str] | None = None) -> int:
     lg.add_argument("--json", type=Path, default=REPORTS / "log-delta.json")
     rd = sub.add_parser("repo-delta")
     rd.add_argument("--repo", type=Path, required=True)
-    rd.add_argument("--path", required=True)
-    rd.add_argument("--before", required=True)
-    rd.add_argument("--after", required=True)
-    rd.add_argument("--out", type=Path, required=True)
+    rd.add_argument("--path")
+    rd.add_argument("--before")
+    rd.add_argument("--after")
+    rd.add_argument("--out", type=Path)
+    rd.add_argument("--sample", type=int, default=0)
+    rd.add_argument("--seed", type=int, default=0)
     ms = sub.add_parser("mcp")
     ms.add_argument("--index", type=Path)
     ms.add_argument("--pack", type=Path, action="append", default=[])
@@ -9583,7 +9585,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "repo-delta":
         import tools
 
-        return tools.run_repo_delta(a.repo, a.path, a.before, a.after, a.out)
+        return tools.run_repo_delta(
+            a.repo, a.path, a.before, a.after, a.out, a.sample, a.seed
+        )
     if a.cmd == "mcp":
         import mcp_server
 

@@ -1,4 +1,5 @@
 import difflib
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -40,3 +41,34 @@ def test_logdelta_roundtrip(tmp_path: Path) -> None:
     assert tools.run_logdelta(logs, out, tmp_path / "r.md", tmp_path / "j.json") == 0
     header, back = memory.load_chain(out)
     assert back == versions
+
+
+def _git(repo: Path, *args: str) -> str:
+    p = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    return p.stdout.decode().strip()
+
+
+def test_tree_delta_roundtrip(tmp_path: Path) -> None:
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "a@b")
+    _git(repo, "config", "user.name", "a")
+    (repo / "a.py").write_text("alpha\nbeta\n" * 10)
+    (repo / "b.txt").write_text("gone\n" * 10)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a")
+    before = _git(repo, "rev-parse", "HEAD")
+    (repo / "a.py").write_text("alpha\nBETA\n" * 12)
+    (repo / "b.txt").unlink()
+    (repo / "c.py").write_text("new\n" * 5)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "b")
+    after = _git(repo, "rev-parse", "HEAD")
+
+    blob, manifest, payloads = tools._tree_delta(repo, before, after)
+    assert tools._verify_tree(repo, manifest, payloads)
+    assert {row["path"] for row in manifest["files"]} == {"a.py", "b.txt", "c.py"}
+    parsed, decoded = tools._split_delta(blob)
+    assert parsed == manifest
+    assert decoded == payloads
