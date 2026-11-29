@@ -453,8 +453,16 @@ class PackIndex:
 _INDEX_MIN = 4_000_000
 
 
-def _pack_oracle(data: bytes, pack: bytes, cfg: CopyConfig) -> dict:
-    """Greedy LZ parse with a fixed external pack plus the local window."""
+def _pack_oracle(
+    data: bytes,
+    pack: bytes,
+    cfg: CopyConfig,
+    mask: bytearray | None = None,
+) -> dict:
+    """Greedy LZ parse with a fixed external pack plus the local window.
+
+    `mask`, when given, is filled with 1 on every copied byte.
+    """
     seq = cfg.window
     depth = PACK_DEPTH
     head: dict[bytes, list[int]] = {}
@@ -471,7 +479,8 @@ def _pack_oracle(data: bytes, pack: bytes, cfg: CopyConfig) -> dict:
     copies = 0
     checks = 0
     steps = 0
-    for w in _windows(data, seq):
+    for wi, w in enumerate(_windows(data, seq)):
+        base = wi * seq
         local: dict[bytes, list[int]] = {}
         win_copied = 0
         win_copies = 0
@@ -497,6 +506,9 @@ def _pack_oracle(data: bytes, pack: bytes, cfg: CopyConfig) -> dict:
                 if best >= cfg.min_len:
                     win_copied += best
                     win_copies += 1
+                    if mask is not None:
+                        end = min(base + t + best, len(mask))
+                        mask[base + t : end] = b"\x01" * (end - base - t)
                     for s in range(t, min(t + best, seq)):
                         local.setdefault(w[s : s + cfg.min_len], []).append(s)
                     t += best

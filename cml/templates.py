@@ -15,6 +15,9 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
 
 import cml
 
@@ -204,6 +207,66 @@ def probe(train: bytes, test: bytes, min_count: int = 3, max_n: int = 6) -> dict
     }
 
 
+def union(
+    train: bytes,
+    test: bytes,
+    min_count: int = 3,
+    max_n: int = 6,
+    window: int = 2048,
+    min_len: int = 8,
+    cap: int = 64,
+) -> dict:
+    """The concept channel (templates + holes) against the flat span copy.
+
+    A template hit realizes its whole span exactly, including hole fills.  A
+    hit whose `(key, fills)` was never seen in train is a composition, not a
+    lookup.  The flat copy is a greedy longest match from the train bytes.
+    The union is the byte set either channel can realize exactly.
+    """
+    import copylm
+
+    t0 = time.perf_counter()
+    lib, _ = induce(train.splitlines(keepends=True), min_count, max_n)
+    seen = {
+        (event.key, event.fills)
+        for line in train.splitlines(keepends=True)
+        for event in parse(line, lib, max_n)
+        if isinstance(event, Hit)
+    }
+    tmask = bytearray(len(test))
+    umask = bytearray(len(test))
+    pos = 0
+    for line in test.splitlines(keepends=True):
+        for event in parse(line, lib, max_n):
+            raw = render([event])
+            if isinstance(event, Hit):
+                tmask[pos : pos + len(raw)] = b"\x01" * len(raw)
+                if (event.key, event.fills) not in seen:
+                    umask[pos : pos + len(raw)] = b"\x01" * len(raw)
+            pos += len(raw)
+    fmask = bytearray(len(test))
+    cfg = copylm.CopyConfig(window=window, min_len=min_len, cap=cap)
+    flat = copylm._pack_oracle(test, train, cfg, mask=fmask)
+    tm = np.frombuffer(bytes(tmask), dtype=np.uint8).astype(bool)
+    um = np.frombuffer(bytes(umask), dtype=np.uint8).astype(bool)
+    fm = np.frombuffer(bytes(fmask), dtype=np.uint8).astype(bool)
+    return {
+        "train_bytes": len(train),
+        "test_bytes": len(test),
+        "templates": len(lib),
+        "template": float(tm.mean()),
+        "unseen": float(um.mean()),
+        "flat": float(fm.mean()),
+        "union": float((tm | fm).mean()),
+        "template_only": float((tm & ~fm).mean()),
+        "flat_only": float((fm & ~tm).mean()),
+        "neither": float((~tm & ~fm).mean()),
+        "flat_span": flat["span"],
+        "roundtrip": render(parse(test, lib, max_n)) == test,
+        "seconds": round(time.perf_counter() - t0, 1),
+    }
+
+
 def run_probe(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -301,5 +364,78 @@ def run_probe(
     text = "\n".join(lines)
     cml.write_text(cml.REPORTS / "TEMPLATES.md", text)
     cml.write_json(cml.REPORTS / "templates.json", stats)
+    print(text)
+    return 0
+
+
+def run_union(
+    repo: Path | None = None,
+    every: int = 5,
+    min_count: int = 3,
+    max_n: int = 6,
+    window: int = 2048,
+    min_len: int = 8,
+    cap: int = 64,
+) -> int:
+    """Concept memory vs the flat copy: exact coverage and composition."""
+    root = repo or cml.ROOT
+    files = sorted(
+        path
+        for path in root.rglob("*.py")
+        if not any(
+            part in {".venv", "runs", "__pycache__", "tests", ".git"}
+            for part in path.parts
+        )
+    )
+    test_files = files[::every]
+    train_files = [path for path in files if path not in test_files]
+    train = b"\n".join(path.read_bytes() for path in train_files)
+    test = b"\n".join(path.read_bytes() for path in test_files)
+    stats = union(train, test, min_count, max_n, window, min_len, cap)
+    stats |= {
+        "repo": str(root),
+        "train_files": len(train_files),
+        "test_files": len(test_files),
+        "git": cml.git_sha(),
+    }
+    lines = [
+        "# Concept memory: exact templates vs the flat copy",
+        "",
+        f"- repo `{root}`; train {len(train_files)} files/{len(train):,} B, "
+        f"held-out {len(test_files)} files/{len(test):,} B (every {every}th)",
+        f"- templates: token runs 2-{max_n}, min count {min_count}, "
+        "at least 6 fixed bytes, fewer holes than tokens",
+        f"- flat copy: greedy longest match from train, min {min_len} B, "
+        f"cap {cap} B, {window} B window",
+        "",
+        "| channel | coverage |",
+        "|---|---:|",
+        f"| template hits (fixed + fills) | {stats['template']:.3f} |",
+        f"| unseen fill combinations | {stats['unseen']:.3f} |",
+        f"| flat copy | {stats['flat']:.3f} |",
+        f"| **union** | **{stats['union']:.3f}** |",
+        f"| template only | {stats['template_only']:.3f} |",
+        f"| flat only | {stats['flat_only']:.3f} |",
+        f"| neither | {stats['neither']:.3f} |",
+        f"| round-trip | {'OK' if stats['roundtrip'] else 'FAIL'} |",
+        "",
+        "## Read",
+        "",
+        f"- the concept channel adds {stats['template_only']:+.3f} exact "
+        "coverage over the flat copy; it is complementary, not a replacement.",
+        f"- {stats['unseen']:.3f} of held-out bytes are known templates with "
+        "new fills: composition, not memorized lookup.",
+        "- the pack is the arity-0 fragment; the template library is the "
+        "arity-n fragment; both realize exact bytes.",
+        "- this is representation, not reasoning: the next gate is a held-out "
+        "(template, slot, fill) choice with a learned event model "
+        "(`TEMPLATES.md` T1).",
+        "",
+        f"Took {stats['seconds']} s CPU.",
+        "",
+    ]
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / "CONCEPT-UNION.md", text)
+    cml.write_json(cml.REPORTS / "concept-union.json", stats)
     print(text)
     return 0

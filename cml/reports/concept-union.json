@@ -1,0 +1,19 @@
+{
+ "train_bytes": 727593,
+ "test_bytes": 77268,
+ "templates": 7069,
+ "template": 0.7125200600507325,
+ "unseen": 0.44485427343790446,
+ "flat": 0.8770771858984314,
+ "union": 0.9544183879484393,
+ "template_only": 0.07734120205000776,
+ "flat_only": 0.24189832789770668,
+ "neither": 0.045581612051560805,
+ "flat_span": 18.183525623826135,
+ "roundtrip": true,
+ "seconds": 1.7,
+ "repo": "/home/me/hncm/cml",
+ "train_files": 19,
+ "test_files": 5,
+ "git": "d0291a97ef0b33be2ce240c76bfa9b3b8fb03a08"
+}

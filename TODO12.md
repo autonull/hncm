@@ -65,6 +65,13 @@ event-only resource path. `TODO9.md` is the research record.
     `_models.py` / `_client.py` at 100% precision, lifting the trunk to
     **0.925 / 0.957 / 0.953** combined.  The memory is a code memory,
     not a repo-specific overfit.  See `COPY-REPO-CROSS.md`.
+  - **T8: the copy memory is the arity-0 concept memory.** The template
+    channel (`templates.py`, `tpack.py`) is the arity-n concept memory:
+    exact fixed bytes plus typed holes. On a 19/5 file holdout of this
+    repo, templates cover **0.713** of held-out bytes; **0.445** are
+    known templates with *new* fill combinations. The flat copy covers
+    0.877; the union is **0.954**. The concept channel adds **+0.077**
+    exact coverage. See `CONCEPT-UNION.md`.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -77,11 +84,16 @@ event-only resource path. `TODO9.md` is the research record.
   both at 100% precision.  `cml copy-lm --accuracy --pack-history ...
   --holdout ...`; see `COPY-REPO.md`.  The product is the repo-grounded
   copy-or-generate LM; the repo memory/MCP is the source.
+- **T8 done: the concept memory is complementary.** The pack is the
+  arity-0 concept memory; templates with typed holes are the arity-n
+  fragment.  The union covers 0.954 vs 0.877 for the flat copy; see
+  `CONCEPT-UNION.md`.
 - **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
   CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
   compute is capped by §0e: T0 CPU default, T1 ≤2 min inference on
   request, T2 ≤5 min inference by exception, no training runs.  After
-  that, T7 (the learned gate) needs a paid budget.
+  that, T7 (copy gate) and T9 (concept reasoning gate) need the paid
+  budget.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -366,6 +378,15 @@ model problem, not another compression sweep.
   two `httpx` files at 100% precision; combined exactness is
   **0.925 / 0.957 / 0.953**.  It is a code memory, not a repo-specific
   overfit.  See `COPY-REPO-CROSS.md`.
+- **The copy memory is the arity-0 concept memory.**  A concept is an
+  exact template with typed holes (`hncm.r4`, `r6`, `r7`).  The pack is
+  the arity-0 fragment; `templates.py` / `tpack.py` are the arity-n
+  fragment.  On this repo, the template channel covers 0.713 of held-out
+  bytes and 0.445 are known templates with new fills; the flat copy
+  covers 0.877 and the union **0.954**.  The concept channel is
+  complementary (+0.077), not a replacement.  This is representation,
+  not reasoning: the next gate is a *choice* over (template, fill) with a
+  learned event model.  See `CONCEPT-UNION.md`.
 - The compression/bpb track is a side note: its claims are a lower bound
   or a product cost, not a model capability.
 
@@ -440,6 +461,19 @@ model problem, not another compression sweep.
     87.1-99.3% but has no cost model. A learned gate must choose
     when/where to copy without losing exactness. This needs a small head,
     so it needs a paid budget, not the current inference cap.
+17. **T8 — concept memory, arity n. Representation DONE, CPU.**
+    - The pack is the arity-0 concept memory; `templates.py`/`tpack.py`
+      are the arity-n fragment: exact fixed bytes plus typed holes.
+    - Zero-training result: templates cover 0.713 of held-out bytes,
+      0.445 are new fill combinations, flat copy 0.877, union **0.954**,
+      concept-only **+0.077**.  See `CONCEPT-UNION.md`.
+    - This is representation, not reasoning.
+18. **T9 — concept reasoning gate. PAID.** The held-out
+    `(template, slot, fill)` *choice* with a learned event model
+    (`TEMPLATES.md` T1, `COMPOSITION.md` P5e/P5f): exact round-trip,
+    no bpb regression, ≥+10 points fill accuracy on held-out
+    combinations.  Needs the paid budget; do not call the copy result
+    reasoning.
 
 ## 4. Queue
 
@@ -455,6 +489,8 @@ model problem, not another compression sweep.
 | ~~T4b~~ | template break-even | `tpack` above/below 178 MB | **no local corpus pays** | done |
 | ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | **0.993 / 0.871; exact** | done |
 | ~~T6b~~ | cross-project copy | flask/httpx held-out | **0.835-0.892; exact** | done |
+| ~~T8~~ | concept memory (arity n) | `cml concept-union` | **union 0.954; +0.077** | done |
+| **T9** | concept reasoning gate | held-out (template, slot, fill) | ≥+10 pts fill accuracy; exact | paid budget |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | **T7** | learned copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid budget |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
@@ -552,6 +588,9 @@ uv run cml copy-lm --accuracy \
   --pack-history "$R/tiangolo__fastapi.git:fastapi/routing.py;$R/tiangolo__fastapi.git:fastapi/dependencies/utils.py;$R/psf__requests.git:requests/models.py;$R/pytest-dev__pytest.git:src/_pytest/fixtures.py;$R/pytest-dev__pytest.git:src/_pytest/python.py" \
   --holdout "$R/pallets__flask.git:src/flask/app.py;$R/encode__httpx.git:httpx/_models.py;$R/encode__httpx.git:httpx/_client.py" \
   --holdout-mode cross --stem COPY-REPO-CROSS
+
+# --- concept memory: arity-0 copy vs arity-n templates ---
+uv run cml concept-union --repo /home/me/hncm/cml --every 5
 ```
 
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
@@ -569,6 +608,7 @@ round-trip measurement.
 - `cml/reports/LITERAL-LMconfirm-p256.md`: compression confirmation.
 - `cml/reports/COPY-REPO.md`: repo-grounded copy coverage and exactness.
 - `cml/reports/COPY-REPO-CROSS.md`: cross-project copy coverage.
+- `cml/reports/CONCEPT-UNION.md`: arity-0 copy vs arity-n concept coverage.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.

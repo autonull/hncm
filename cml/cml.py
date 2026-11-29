@@ -8918,6 +8918,14 @@ def main(argv: list[str] | None = None) -> int:
     tp.add_argument("--test-bytes", type=int, default=100_000)
     tp.add_argument("--min-count", type=int, default=3)
     tp.add_argument("--max-n", type=int, default=6)
+    cu = sub.add_parser("concept-union")
+    cu.add_argument("--repo", type=Path)
+    cu.add_argument("--every", type=int, default=5)
+    cu.add_argument("--min-count", type=int, default=3)
+    cu.add_argument("--max-n", type=int, default=6)
+    cu.add_argument("--window", type=int, default=2048)
+    cu.add_argument("--min-len", type=int, default=8)
+    cu.add_argument("--cap", type=int, default=64)
     ev = sub.add_parser("event-lm")
     ev.add_argument("--train-bytes", type=int, default=2_000_000)
     ev.add_argument("--test-bytes", type=int, default=100_000)
@@ -9401,6 +9409,12 @@ def main(argv: list[str] | None = None) -> int:
         import templates
 
         return templates.run_probe(a.train_bytes, a.test_bytes, a.min_count, a.max_n)
+    if a.cmd == "concept-union":
+        import templates
+
+        return templates.run_union(
+            a.repo, a.every, a.min_count, a.max_n, a.window, a.min_len, a.cap
+        )
     if a.cmd == "event-lm":
         import eventlm
 

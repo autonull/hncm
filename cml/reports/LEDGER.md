@@ -23,6 +23,26 @@ versions stay in the pack, and **87.1%** when its whole history is removed.
 The copy has no cost model, so the remaining model problem is the gate.
 See `COPY-ACCURACY.md`, `COPY-REPO.md`, and `TODO12.md` §0g.
 
+## Concept memory: arity n
+
+The pack is the **arity-0** concept memory.  A concept in `hncm.r4/r6/r7`
+is an exact template with typed holes; `templates.py`/`tpack.py` are the
+**arity-n** fragment.  On a 19/5 file holdout of this repo:
+
+| channel | coverage |
+|---|---:|
+| template hits (fixed + fills) | 0.713 |
+| unseen fill combinations | 0.445 |
+| flat copy | 0.877 |
+| **union** | **0.954** |
+| template only | **+0.077** |
+
+The concept channel is complementary, not a replacement.  44.5% of
+held-out bytes are known templates with new fills: composition, not
+memorized lookup.  This is representation, not reasoning; the reasoning
+gate is a held-out `(template, slot, fill)` choice with a learned event
+model.  See `CONCEPT-UNION.md`, `TEMPLATES.md`, and `COMPOSITION.md`.
+
 ## Real wins
 
 | product | table charged | size | baseline | exact |

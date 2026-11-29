@@ -27,3 +27,13 @@ def test_probe_reports_categories() -> None:
     assert 0.0 < m["fixed"] < 1.0
     assert m["decisions"] > 0.0
     assert m["bytes_per_decision"] > 1.0
+
+
+def test_union_is_exact_and_complementary() -> None:
+    train = b"def a(x):\n    return x+1\n" * 50
+    test = b"def b(y):\n    return y+2\n" * 5
+    m = templates.union(train, test, min_count=1, max_n=8, window=64)
+    assert m["roundtrip"]
+    assert 0.0 <= m["template_only"] <= 1.0
+    assert m["union"] >= m["template"]
+    assert m["union"] >= m["flat"]
