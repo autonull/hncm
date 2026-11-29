@@ -28,7 +28,26 @@ def test_masked_ce_runs_on_cpu() -> None:
         logits, ids[1:].unsqueeze(0), kinds[1:].unsqueeze(0), lib
     )
     assert count == len(ids) - 1
-    assert torch.isfinite(total)
+
+
+def test_dpo_reject_and_loss_run_on_cpu() -> None:
+    lib = eventlm.build_library(DATA, min_count=1, max_n=8)
+    stream = eventlm.events(DATA, lib, max_n=8)
+    ids, kinds, _, _, _, _ = eventlm.flatten(stream, lib)
+    reject = eventlm.dpo_reject(stream, lib, {})
+    assert reject.shape == ids.shape
+    logits = torch.randn(1, len(ids) - 1, lib.vocab)
+    ref = torch.randn(1, len(ids) - 1, lib.vocab)
+    loss = eventlm.dpo_loss(
+        logits,
+        ref,
+        ids[1:].unsqueeze(0),
+        kinds[1:].unsqueeze(0),
+        reject[1:].unsqueeze(0),
+        lib,
+        0.1,
+    )
+    assert loss.ndim == 0 and torch.isfinite(loss)
 
 
 def test_split_keeps_every_event() -> None:

@@ -1,0 +1,20 @@
+{
+ "pack": "/tmp/cml.tpack",
+ "memory": 955781,
+ "stats": {
+  "templates": 3630,
+  "fills": 635,
+  "fixed_bytes": 5671,
+  "fill_bytes": 9420,
+  "literal_bytes": 14805,
+  "local_bytes": 8096,
+  "pack_bytes": 154,
+  "literal_fill_bytes": 1170,
+  "template_bits": 4523.840159783841,
+  "decisions": 1403,
+  "table_bytes": 125049,
+  "roundtrip": true,
+  "seconds": 0.1,
+  "blob_bytes": 20401
+ }
+}

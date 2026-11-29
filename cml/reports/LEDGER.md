@@ -50,6 +50,17 @@ are the SFT target; the memory pointer is small at this scale.  SFT the
 event policy on the exact parse, then DPO on hard pairs where both
 candidates are exact.  See `CONCEPT-POLICY.md`.
 
+The exact product is `cml concept-codec`: fit a template pack on a repo,
+then encode/decode any file with templates + fills + memory + literals.
+A 30 KB held-out file: **0.682 B/B, 21.31 B/decision, exact**, with the
+125 KB table charged once.  The table dominates small files; the product
+is exact structure, not a ratio win.  See `CONCEPT-CODEC.md`.
+
+SFT reaches 0.117-0.129 fill accuracy and 4-6% on new combinations.
+DPO does not create the capability: aggressive DPO collapses to
+0.058 / 0.9%, conservative DPO ties 0.117 / 4.2%.  The next lever is the
+long-fill copy pointer, not a preference loss on a weak policy.
+
 ## Real wins
 
 | product | table charged | size | baseline | exact |

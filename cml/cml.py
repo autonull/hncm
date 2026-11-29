@@ -8944,6 +8944,10 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--layers", type=int, default=4)
     ev.add_argument("--heads", type=int, default=4)
     ev.add_argument("--seed", type=int, default=0)
+    ev.add_argument("--dpo", action="store_true")
+    ev.add_argument("--dpo-steps", type=int, default=200)
+    ev.add_argument("--dpo-lr", type=float, default=1e-5)
+    ev.add_argument("--beta", type=float, default=0.1)
     fc = sub.add_parser("fill-copy")
     fc.add_argument("--train-bytes", type=int, default=2_000_000)
     fc.add_argument("--test-bytes", type=int, default=100_000)
@@ -9008,6 +9012,23 @@ def main(argv: list[str] | None = None) -> int:
     tpp.add_argument("--diff", type=Path, nargs=2, metavar=("A", "B"))
     tpp.add_argument("--score", action="store_true")
     tpp.add_argument("--pack", type=Path)
+    cc = sub.add_parser("concept-codec")
+    ccs = cc.add_subparsers(dest="op", required=True)
+    ccf = ccs.add_parser("fit")
+    ccf.add_argument("--repo", type=Path, default=Path("."))
+    ccf.add_argument("--out", type=Path, required=True)
+    ccf.add_argument("--min-fill", type=int, default=8)
+    ccf.add_argument("--min-count", type=int, default=3)
+    ccf.add_argument("--max-n", type=int, default=6)
+    ccf.add_argument("--max-bytes", type=int, default=2_000_000)
+    for name in ("encode", "decode", "score"):
+        row = ccs.add_parser(name)
+        row.add_argument("--pack", type=Path, required=True)
+        row.add_argument("--memory", type=Path)
+        row.add_argument("--in", dest="input", type=Path, required=True)
+        row.add_argument("--out", type=Path)
+        row.add_argument("--min-fill", type=int, default=8)
+        row.add_argument("--max-n", type=int, default=6)
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9442,6 +9463,10 @@ def main(argv: list[str] | None = None) -> int:
             a.layers,
             a.heads,
             a.seed,
+            a.dpo,
+            a.dpo_steps,
+            a.dpo_lr,
+            a.beta,
         )
     if a.cmd == "fill-copy":
         import fillcopy
@@ -9519,6 +9544,16 @@ def main(argv: list[str] | None = None) -> int:
             a.max_bytes,
             a.diff,
             a.pack if a.score else None,
+        )
+    if a.cmd == "concept-codec":
+        import tpack
+
+        if a.op == "fit":
+            return tpack.run_fit(
+                a.repo, a.out, a.min_fill, a.min_count, a.max_n, a.max_bytes
+            )
+        return tpack.run_codec(
+            a.op, a.pack, a.memory, a.input, a.out, a.min_fill, a.max_n
         )
     if a.cmd == "codebench":
         import codebench

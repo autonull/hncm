@@ -390,6 +390,115 @@ def run_score(pack_path: Path, repo: Path, max_bytes: int = 2_000_000) -> int:
     return 0
 
 
+def memory_bytes(path: Path) -> bytes:
+    """Raw memory for fill pointers: a file, or every text file under a root."""
+    if path.is_dir():
+        files = _files(path, 1 << 40)
+        return b"\n".join((path / rel).read_bytes() for rel in files)
+    return path.read_bytes()
+
+
+def _order(lib: dict[tuple[bytes, ...], int]) -> list[tuple[bytes, ...]]:
+    return sorted(lib, key=lambda key: (-lib[key], key))
+
+
+def run_fit(
+    repo: Path,
+    out: Path,
+    min_fill: int = 8,
+    min_count: int = 3,
+    max_n: int = 6,
+    max_bytes: int = 2_000_000,
+) -> int:
+    pack = build(repo, min_fill, min_count, max_n, max_bytes)
+    size = save(pack, out)
+    print(
+        f"concept-codec: fit {pack['files']} files/{pack['bytes']:,} B -> "
+        f"{len(pack['templates']):,} templates, {size:,} B pack",
+        flush=True,
+    )
+    return 0
+
+
+def run_codec(
+    op: str,
+    pack_path: Path,
+    memory_path: Path | None = None,
+    input_path: Path | None = None,
+    out_path: Path | None = None,
+    min_fill: int = 8,
+    max_n: int = 6,
+) -> int:
+    """Encode, decode, or score one file with an installed concept pack."""
+    import fillcopy
+
+    pack = load(pack_path)
+    lib = lib_from_pack(pack)
+    order = _order(lib)
+    memory = memory_bytes(memory_path) if memory_path else b""
+    if input_path is None or out_path is None and op != "score":
+        raise SystemExit("concept-codec: encode/decode need --in and --out")
+    if op in ("encode", "score"):
+        data = input_path.read_bytes()
+        blob, stats = fillcopy.encode(data, lib, memory, min_fill, max_n)
+        if op == "encode":
+            out_path.write_bytes(blob)
+            print(
+                f"concept-codec: {len(data):,} B -> {len(blob):,} B "
+                f"({len(blob) / max(len(data), 1):.3f} B/B), "
+                f"{stats.decisions / max(len(data), 1):.3f} decisions/B",
+                flush=True,
+            )
+            return 0
+        back = fillcopy.decode(blob, order, memory)
+        if back != data:
+            raise SystemExit("concept-codec: round-trip failed")
+        n = max(len(data), 1)
+        lines = [
+            "# Concept codec: exact templates, fills, and memory",
+            "",
+            f"- pack `{pack_path}`: {len(lib):,} templates; memory {len(memory):,} B",
+            f"- file `{input_path}`: {n:,} B; blob {len(blob):,} B "
+            f"({len(blob) / n:.3f} B/B)",
+            f"- fixed {stats.fixed_bytes / n:.3f}, fill "
+            f"{stats.fill_bytes / n:.3f}, literal "
+            f"{stats.literal_bytes / n:.3f}",
+            f"- fill pointers: local {stats.local_bytes / n:.3f}, pack "
+            f"{stats.pack_bytes / n:.3f}, literal "
+            f"{stats.literal_fill_bytes / n:.3f}",
+            f"- {stats.decisions / n:.3f} decisions/B; "
+            f"{n / max(stats.decisions, 1):.2f} B/decision",
+            f"- round-trip {'OK' if stats.roundtrip else 'FAIL'}; "
+            f"table {stats.table_bytes:,} B",
+            "",
+            "## Read",
+            "",
+            "- every fixed byte is a template emission; every fill is an "
+            "exact local or memory pointer, or a literal run.",
+            "- the decoder replays the same table and memory; verification "
+            "is a byte comparison, not a model call.",
+            f"- the table is charged once ({stats.table_bytes:,} B); on a "
+            "small file it dominates. This is an exact structural product, "
+            "not a ratio win below the break-even.",
+            "",
+            f"Took {stats.seconds} s CPU.",
+            "",
+        ]
+        text = "\n".join(lines)
+        cml.write_text(cml.REPORTS / "CONCEPT-CODEC.md", text)
+        cml.write_json(
+            cml.REPORTS / "concept-codec.json",
+            {"pack": str(pack_path), "memory": len(memory), "stats": stats.as_dict()},
+        )
+        print(text)
+        return 0
+    blob = input_path.read_bytes()
+    back = fillcopy.decode(blob, order, memory)
+    out_path.write_bytes(back)
+    print(f"concept-codec: {len(blob):,} B -> {len(back):,} B", flush=True)
+    return 0
+
+
 def run(
     repo: Path,
     out: Path,

@@ -55,3 +55,20 @@ def test_pack_lib_parses(tmp_path) -> None:
     assert all(key[0].startswith((b"F", b"H")) for key in lib)
     events = fillcopy.parse(source.encode(), lib, 4, 8)
     assert any(isinstance(event, templates.Hit) for event in events)
+
+
+def test_concept_codec_roundtrip(tmp_path) -> None:
+    train = tmp_path / "train"
+    train.mkdir()
+    (train / "a.py").write_text("def alpha(self, x):\n    return self.value + x\n" * 10)
+    target = tmp_path / "target.py"
+    target.write_bytes(
+        b"def beta(self, long_name):\n    return self.value + long_name\n"
+    )
+    pack = tmp_path / "lib.tpack"
+    tpack.run_fit(train, pack, min_fill=4, min_count=1, max_n=8)
+    blob = tmp_path / "target.cmlc"
+    out = tmp_path / "out.py"
+    tpack.run_codec("encode", pack, train, target, blob, 4, 8)
+    tpack.run_codec("decode", pack, train, blob, out, 4, 8)
+    assert out.read_bytes() == target.read_bytes()

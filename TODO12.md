@@ -77,6 +77,17 @@ event-only resource path. `TODO9.md` is the research record.
     0.345; **0.380 decisions/B**; layout coverage 1.000 by construction.
     The SFT target is the 0.345 literal fills; the memory pointer is a
     small 0.030 at this scale. See `CONCEPT-POLICY.md`.
+  - **PRODUCT: `cml concept-codec`.** Fit a template pack on a repo,
+    then encode/decode any file exactly with templates + fills + memory +
+    literals. A 30 KB held-out file: 0.682 B/B, 21.31 B/decision, table
+    125 KB charged once; exact. Not a ratio win below the break-even.
+    See `CONCEPT-CODEC.md`.
+  - **DPO pilot: aggressive collapses, conservative ties.** SFT is
+    0.117-0.129 fill accuracy and 4-6% on new combinations. DPO at 100
+    steps, lr 1e-5, beta 0.1 collapses to 0.058 / 0.9%; at 20 steps,
+    lr 1e-6, beta 0.02 it ties 0.117 / 4.2%. DPO cannot create a
+    capability SFT lacks; the next lever is the long-fill copy pointer,
+    not a larger fill softmax.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -332,6 +343,7 @@ model problem, not another compression sweep.
 | pack-doctor | `cml pack fit` | 1,024 → 498 paying spans, mean 12.9 B | `PACK-FIT.md` |
 | verified copy | `cml copy-lm --verify-topk` | 38.6% at 100% exact, **1.56x** | `test_copylm.py` |
 | repo-grounded copy | `cml copy-lm --accuracy --pack-history ...` | 0.993 version / 0.871 cross, 100% exact | `test_copylm.py` |
+| concept codec | `cml concept-codec` | 0.682 B/B, 21.31 B/decision, exact | `test_tpack.py` |
 | template codec | `cml fill-copy` | exact; 0.122 B/B at 0.968 literals | `test_fillcopy.py` |
 | Template Pack | `cml tpack` | 2,990 templates, 7,318 fills, 844 KB | `test_tpack.py` |
 | pack MCP + diff | `cml tpack --diff`; `cml mcp --pack` | exact diff; `template://` + `pack_search` | `test_tpack.py`, `test_mcp.py` |
@@ -402,6 +414,15 @@ model problem, not another compression sweep.
   are the SFT target; the memory pointer is small at this scale.  The
   policy is exact by construction (layout coverage 1.000); the literal
   path's model exactness is the trunk's.  See `CONCEPT-POLICY.md`.
+- **The concept codec is a product, not a ratio win.**  Fit a template
+  pack on a repo, then encode a held-out 30 KB file exactly: 0.682 B/B,
+  21.31 B/decision, table 125 KB charged once.  The table dominates on
+  small files; the product is exact structure and auditability.
+  See `CONCEPT-CODEC.md`.
+- **DPO does not create the concept capability.**  SFT reaches 0.117-0.129
+  fill accuracy and 4-6% on new combinations.  Aggressive DPO collapses to
+  0.058 / 0.9%; conservative DPO ties 0.117 / 4.2%.  The next lever is
+  the long-fill copy pointer, not a preference loss on a weak policy.
 - The compression/bpb track is a side note: its claims are a lower bound
   or a product cost, not a model capability.
 
@@ -488,9 +509,16 @@ model problem, not another compression sweep.
       per-slot fill, copy pointer for long fills, byte fallback.  Gate:
       ≥+10 points exact fill accuracy on held-out `(template, slot,
       fill)`, 100% round-trip, no bpb regression.
-    - **DPO:** only after SFT; **hard** pairs, both candidates exact: a
-      longer verified span vs a shorter one, or copy vs a confident trunk
-      byte.  Do not use "copy vs wrong byte"; it is trivial and collapses.
+    - **SFT pilot done:** 0.117-0.129 fill accuracy, 4-6% on new
+      combinations, 1.77-1.80 bits/B.  Stronger than type-count on new
+      combinations (1.4%), but far from the gate.
+    - **DPO pilot done; it is not the lever.** Aggressive (100 steps,
+      lr 1e-5, beta 0.1) collapses to 0.058 / 0.9%; conservative
+      (20 steps, lr 1e-6, beta 0.02) ties 0.117 / 4.2%.  DPO cannot
+      create a capability SFT lacks.
+    - **Next lever:** the long-fill copy pointer in the event model, not
+      a larger fill softmax.  DPO only after the pointer gives a strong
+      SFT policy and hard pairs (both candidates exact).
     - Cost: ~30M event model, ~20k steps; paid.  T7 is the 1-step copy
       gate; T9 is the concept-level policy.
 19. **T10 — complete policy budget. DONE, CPU.**
@@ -619,6 +647,9 @@ uv run cml copy-lm --accuracy \
 # --- concept memory: arity-0 copy vs arity-n templates ---
 uv run cml concept-union --repo /home/me/hncm/cml --every 5
 uv run cml concept-policy --repo /home/me/hncm/cml --every 5
+uv run cml concept-codec fit --repo /home/me/hncm/cml --out /tmp/cml.tpack
+uv run cml concept-codec score --pack /tmp/cml.tpack \
+  --memory /home/me/hncm/cml --in /tmp/params.py
 ```
 
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
@@ -638,6 +669,7 @@ round-trip measurement.
 - `cml/reports/COPY-REPO-CROSS.md`: cross-project copy coverage.
 - `cml/reports/CONCEPT-UNION.md`: arity-0 copy vs arity-n concept coverage.
 - `cml/reports/CONCEPT-POLICY.md`: the complete policy's decision budget.
+- `cml/reports/CONCEPT-CODEC.md`: the exact concept codec product.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.

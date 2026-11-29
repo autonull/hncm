@@ -8,6 +8,7 @@ template and context.  Count baselines show what plain frequency buys.
 
 from __future__ import annotations
 
+import copy
 import math
 import time
 from collections import Counter, defaultdict
@@ -322,6 +323,113 @@ def count_baselines(
     return rows
 
 
+def dpo_reject(
+    stream: list[Event], lib: Library, seen: dict[tuple[int, int], Counter[int]]
+) -> torch.Tensor:
+    """The strongest count-prior fill that is not the exact target.
+
+    One entry per `flatten` token: -1 for a template, a legal fill id for
+    each hole.  A rejected fill is the most frequent fill in the same slot
+    (or type), so DPO must prefer context over the frequency prior.
+    """
+    totals: Counter[int] = Counter()
+    for values in seen.values():
+        totals.update(values)
+    top = {
+        kind: max(ids, key=lambda fid: totals[fid]) for kind, ids in lib.groups.items()
+    }
+    out: list[int] = []
+    for event in stream:
+        out.append(-1)
+        for j, fid in enumerate(event.fids):
+            kind, _ = lib.fills[fid]
+            pick = -1
+            for other, _count in seen.get((event.tid, j), Counter()).most_common():
+                if other != fid:
+                    pick = other
+                    break
+            if pick < 0 and top[KIND[kind]] != fid:
+                pick = top[KIND[kind]]
+            out.append(len(lib.keys) + (pick if pick >= 0 else fid))
+    return torch.tensor(out, dtype=torch.long)
+
+
+def dpo_loss(
+    logits: torch.Tensor,
+    ref_logits: torch.Tensor,
+    target: torch.Tensor,
+    kinds: torch.Tensor,
+    reject: torch.Tensor,
+    lib: Library,
+    beta: float,
+) -> torch.Tensor:
+    """Per-fill DPO: chosen is the exact target, rejected is the count prior."""
+    total = torch.zeros((), device=logits.device)
+    n = 0
+    for kind, ids in lib.groups.items():
+        mask = kinds == kind
+        if not bool(mask.any()):
+            continue
+        index = torch.tensor([len(lib.keys) + i for i in ids], device=logits.device)
+        rev = torch.full((len(lib.fills),), -1, dtype=torch.long, device=logits.device)
+        rev[torch.tensor(ids, device=logits.device)] = torch.arange(
+            len(ids), device=logits.device
+        )
+        chosen = rev[target[mask] - len(lib.keys)][:, None]
+        bad = rev[reject[mask] - len(lib.keys)][:, None]
+        policy = torch.log_softmax(logits[mask][:, index], -1)
+        ref = torch.log_softmax(ref_logits[mask][:, index], -1)
+        margin = (policy.gather(1, chosen) - policy.gather(1, bad)) - (
+            ref.gather(1, chosen) - ref.gather(1, bad)
+        )
+        total = total - F.logsigmoid(beta * margin).sum()
+        n += int(mask.sum())
+    return total / max(n, 1)
+
+
+def train_dpo(
+    model: cml.Trunk,
+    ref: cml.Trunk,
+    ids: torch.Tensor,
+    kinds: torch.Tensor,
+    reject: torch.Tensor,
+    lib: Library,
+    steps: int,
+    batch: int,
+    seq: int,
+    lr: float = 1e-5,
+    beta: float = 0.1,
+    seed: int = 0,
+) -> float:
+    torch.manual_seed(seed)
+    wins = ids.unfold(0, seq + 1, seq).contiguous()
+    kwins = kinds.unfold(0, seq + 1, seq).contiguous()
+    rwins = reject.unfold(0, seq + 1, seq).contiguous()
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.1)
+    ref.eval()
+    for p in ref.parameters():
+        p.requires_grad_(False)
+    model.train()
+    started = time.perf_counter()
+    for step in range(steps):
+        idx = torch.randint(0, wins.size(0), (batch,))
+        x = wins[idx].cuda(non_blocking=True)
+        k = kwins[idx].cuda(non_blocking=True)
+        r = rwins[idx].cuda(non_blocking=True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            logits = model(x[:, :-1]).float()
+            with torch.no_grad():
+                ref_logits = ref(x[:, :-1]).float()
+            loss = dpo_loss(logits, ref_logits, x[:, 1:], k[:, 1:], r[:, 1:], lib, beta)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        if step % 100 == 0:
+            print(f"  dpo {step}/{steps} loss {float(loss.detach()):.4f}", flush=True)
+    return time.perf_counter() - started
+
+
 def run(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -332,6 +440,10 @@ def run(
     layers: int = 4,
     heads: int = 4,
     seed: int = 0,
+    dpo: bool = False,
+    dpo_steps: int = 200,
+    dpo_lr: float = 1e-5,
+    beta: float = 0.1,
 ) -> int:
     corpus = cml.code_scale_corpus(48_000_000)
     train_data = corpus.train[:train_bytes]
@@ -363,54 +475,102 @@ def run(
         seq,
         batch,
     )
+    final = metrics
+    dpo_secs = 0.0
+    if dpo:
+        ref = copy.deepcopy(model)
+        reject = dpo_reject(keep, lib, seen)
+        dpo_secs = train_dpo(
+            model,
+            ref,
+            tr[0],
+            tr[1],
+            reject,
+            lib,
+            dpo_steps,
+            batch,
+            seq,
+            lr=dpo_lr,
+            beta=beta,
+            seed=seed,
+        )
+        final = evaluate(
+            model,
+            te[0],
+            te[1],
+            te[2],
+            te[3],
+            te[4],
+            te[5],
+            held,
+            seen,
+            lib,
+            seq,
+            batch,
+        )
     baselines = count_baselines(test_events, lib, held, seen)
     rows = [
         {
-            "arm": "template-event",
+            "arm": "template-event (SFT)",
             "params": sum(p.numel() for p in model.parameters()),
             "seconds": round(secs, 1),
             **metrics,
         },
-        *baselines,
     ]
-    text = "\n".join(
-        [
-            "# Event LM pilot: template events and held-out fills",
-            "",
-            f"- code corpus `{corpus.sha[:12]}`, train {len(train_data):,} B, "
-            f"held-out {len(test_data):,} B",
-            f"- library {len(lib.keys):,} templates + {len(lib.fills):,} fills",
-            f"- train {len(keep):,} events; new fill combinations are held "
-            "out by construction",
-            f"- trunk d{d} x {layers} layers x {heads} heads, seq {seq}, "
-            f"batch {batch}, {steps} steps",
-            "",
-            "| arm | fill accuracy | new combinations | bits/byte | params |",
-            "|---|---:|---:|---:|---:|",
-            *[
-                f"| {r['arm']} | {r['fill_accuracy']:.3f} | "
-                f"{r['combo_accuracy']:.3f} | "
-                f"{r.get('bits_per_byte', float('nan')):.3f} | "
-                f"{r.get('params', 0):,} |"
-                for r in rows
-            ],
-            "",
-            "## Read",
-            "",
-            "New combinations are fills that occur in a template slot in test "
-            "but never in that slot in train. The fill value itself appears in "
-            "other slots, so the arm must reuse content, not memorize the pair.",
-            f"The new-combination column has {metrics['combo_fills']:,} fills.",
-            f"- On new combinations the event arm scores "
-            f"{metrics['combo_accuracy']:.1%}; type-count scores "
-            f"{baselines[1]['combo_accuracy']:.1%}. Fill IDs are expensive; "
-            "the next lever is long fills (>=8 B) with a local copy pointer, "
-            "not a larger fill softmax.",
-            "",
-            f"Took {secs:.0f} s on one GPU.",
-            "",
-        ]
-    )
+    if dpo:
+        rows.append(
+            {
+                "arm": "template-event + DPO",
+                "params": sum(p.numel() for p in model.parameters()),
+                "seconds": round(secs + dpo_secs, 1),
+                **final,
+            }
+        )
+    rows += baselines
+    lines = [
+        "# Event LM pilot: template events, SFT, and DPO",
+        "",
+        f"- code corpus `{corpus.sha[:12]}`, train {len(train_data):,} B, "
+        f"held-out {len(test_data):,} B",
+        f"- library {len(lib.keys):,} templates + {len(lib.fills):,} fills",
+        f"- train {len(keep):,} events; new fill combinations are held "
+        "out by construction",
+        f"- trunk d{d} x {layers} layers x {heads} heads, seq {seq}, "
+        f"batch {batch}, {steps} steps"
+        + (f"; DPO {dpo_steps} steps, beta {beta}" if dpo else ""),
+        "",
+        "| arm | fill accuracy | new combinations | bits/byte | params |",
+        "|---|---:|---:|---:|---:|",
+        *[
+            f"| {r['arm']} | {r['fill_accuracy']:.3f} | "
+            f"{r['combo_accuracy']:.3f} | "
+            f"{r.get('bits_per_byte', float('nan')):.3f} | "
+            f"{r.get('params', 0):,} |"
+            for r in rows
+        ],
+        "",
+        "## Read",
+        "",
+        "New combinations are fills that occur in a template slot in test "
+        "but never in that slot in train. The fill value itself appears in "
+        "other slots, so the arm must reuse content, not memorize the pair.",
+        f"The new-combination column has {final['combo_fills']:,} fills.",
+        f"- On new combinations the event arm scores "
+        f"{final['combo_accuracy']:.1%}; type-count scores "
+        f"{baselines[1]['combo_accuracy']:.1%}. Fill IDs are expensive; "
+        "the next lever is long fills (>=8 B) with a local copy pointer, "
+        "not a larger fill softmax.",
+    ]
+    if dpo:
+        lines.append(
+            f"- DPO rejected the count-prior fill, not a random fill; it "
+            f"changed new-combination accuracy by "
+            f"{final['combo_accuracy'] - metrics['combo_accuracy']:+.3f} "
+            f"and fill accuracy by "
+            f"{final['fill_accuracy'] - metrics['fill_accuracy']:+.3f}."
+        )
+    lines += ["", f"Took {secs + dpo_secs:.0f} s on one GPU.", ""]
+    text = "\n".join(lines)
     cml.write_text(cml.REPORTS / "EVENT-LM.md", text)
     cml.write_json(cml.REPORTS / "event-lm.json", {"rows": rows, "git": cml.git_sha()})
     print(text)
