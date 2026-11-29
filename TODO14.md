@@ -1,0 +1,152 @@
+# TODO14 — the installed-pack pointer policy
+
+Status: 2026-11-29. Working plan. `TODO13.md` is the record of T1-T11.
+The event-fill LM is retired. The product is the raw-byte content pointer
+over an installed, trained pack.
+
+## 0. Fresh context
+
+- `114 passed`; run `cd cml && uv run pytest tests` before touching code.
+- Read, in order: this file; `reports/POINTER-TOPK.md`;
+  `reports/POINTER-TOPK-a512-s8000.md`; `reports/CONCEPT-POLICY.md`;
+  `cml/pointer.py`, `cml/codec.py`, `cml/tpack.py`, `cml/mcp_server.py`.
+- The 512 run is local: `runs/concept-pointer-code-a512-s8000/`
+  (`runs/` is gitignored). The committed report holds the numbers.
+- The event-fill LM's 0.118 byte-weighted top-4 is a representation
+  failure: it never sees the raw bytes. Do not reopen it.
+
+## 1. Definitions
+
+- **copy fraction**: file bytes emitted as a verified pack span / all
+  bytes. The arithmetic codec copies every parse span; the top-4 mode
+  copies only the verified top-4 spans.
+- **top-k byte**: among span bytes, the fraction whose exact unit is in
+  the model's top-k. It is the proposal diagnostic, not the copy
+  fraction.
+- **B/decision**: bytes / (span decisions + literal bytes). A span index
+  is one decision; a literal byte is one decision. This is the product
+  budget, not bpb.
+- **exact**: round-trip SHA; the encoder verifies every span; the decoder
+  resolves the index; the byte trunk codes literals.
+
+## 2. The frontier (held-out code, 756,752 B)
+
+| pack | mode | copy fraction | top-4 byte | B/decision |
+|---|---|---|---:|---:|
+| 256 | arithmetic | 0.453 | 0.722 | 1.478 |
+| 256 | top-4 + literal | 0.326 | 0.722 | 1.280 |
+| 512 | arithmetic | **0.617** | 0.710 | **1.733** |
+| 512 | top-4 + literal | 0.438 | 0.710 | 1.400 |
+| 1024 | zero-shot | 0.718 | 0.171 | — |
+| complete policy (repo) | zero-training | 0.655 | — | 2.63 |
+
+- Under a **2.0 B/decision** product budget, the 512 arithmetic codec is
+  the winner: **0.617 copy at 1.733**.
+- The complete policy copies 0.655 but costs 2.63; it fails the 2.0
+  budget. It is a different corpus; T13 makes the comparison on one
+  corpus.
+- The 256 pack copies 0.453 at 1.478; lower copy.
+- The 512 top-4 mode copies less (0.438) because the misses fall back to
+  literals. It is a selection diagnostic, not the codec.
+- Zero-shot pack installs lose (512: 0.256 exact; 1024: 0.123). The pack
+  must train.
+
+## 3. The policy
+
+```
+raw bytes -> greedy parse against the installed 512-unit pack
+          -> for each span, the content pointer scores the 512 units
+          -> the encoder verifies and emits the index
+          -> the byte trunk codes literal bytes
+          -> exact round-trip
+```
+
+- The pack is 512 content-addressed units. A new unit costs no
+  parameters; install is a forward pass over its bytes.
+- The arithmetic codec is the product: it copies every parse span.
+- The top-4 verified mode is the fallback/selection diagnostic: 2 bits
+  per verified span, literal bytes otherwise.
+- The 512 arithmetic price is 1.733 B/decision at 0.617 copy.
+
+## 4. Plan (ordered)
+
+1. **T12 — ship the 512 pack. NEXT, CPU.**
+   - Wire the trained 512 pointer model/lexicon (the `PointerCodec`
+     path, not the template `tpack`) into a codec CLI and the MCP;
+     keep exactness.  The existing MCP `concept_roundtrip` is the
+     fillcopy/tpack path; add a pointer-codec tool or command rather
+     than overloading it.
+   - Gate: held-out code round-trip exact; copy fraction >= 0.617;
+     B/decision <= 1.733.
+   - Do not retrain; the run is `runs/concept-pointer-code-a512-s8000`.
+2. **T12b — 1,024 pack. PAID OPTION, only after T12.**
+   - One 8k-step run with the same recipe (`active=1024`, d256 l6,
+     ngram joint).
+   - Gate: copy fraction > 0.617 and B/decision <= 1.733; else keep 512.
+   - Not a sweep.
+3. **T13 — repo holdout. NEXT after T12.**
+   - Apply the 512 pack + arithmetic codec to the repo split; measure
+     copy fraction and B/decision on held-out files.
+   - Gate: copy fraction >= 0.60 at B/decision <= 2.0; compare to the
+     complete policy (0.655 / 2.63) on the same split.
+   - If it passes, the 512 pack is the product; if not, the complete
+     policy remains.
+4. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
+   coverage at 100% precision and 1.56x.  It cuts checks; it does not
+   move the copy fraction.  Run only after T13.
+5. **Closed — do not rerun.**  T9a/T9b (event fill pointer; negative),
+   T5 (MCP/patch/resume), RD1b (cross-project install; +0.091 miss),
+   T8/T10 (arity-n and policy record), T3 (compression; retired).
+
+## 5. Commands
+
+```bash
+cd cml
+uv run pytest tests
+uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
+uv run cml pointer-topk --run concept-pointer-code-a512-s8000
+```
+
+The 512 training recipe (8k steps, ~4.5 min GPU; the saved run):
+
+```bash
+cd cml && uv run python - <<'PY'
+import cml, codec, pointer, torch
+corpus = cml.code_corpus()
+full = codec.build_lexicon(corpus.train, 8192, 16, 16)
+lex = codec.Lexicon(full.units[:512])
+cfg = pointer.PointerConfig(
+    d=256, layers=6, heads=8, seq=256, active=512,
+    steps=8000, span="ngram", head="joint",
+)
+torch.manual_seed(0)
+model, losses = pointer.train_pointer(
+    pointer.elements(corpus.train, lex), lex.units, cfg
+)
+print(pointer.eval_topk(model, corpus.test[:756752], lex))
+PY
+```
+
+## 6. What not to do
+
+- **No event-fill softmax as the north-star path.**  It drops the raw
+  bytes; an installed 256-fill pack still gives 0.118 byte-weighted
+  top-4.  The raw-byte pack gives 0.710.
+- **No untrained pack install.**  512 zero-shot gives 0.256 exact; the
+  trained 512 gives 0.438.  The arithmetic copy is 0.617.
+- **No sweep of pack sizes.**  1,024 is one paid option after T12.
+- **No bpb as the objective.**  The budget is B/decision.
+- **No DPO.**  It collapses; the selector is the installed pack.
+- **No claim that the top-4 mode is the codec.**  It is a diagnostic;
+  the arithmetic codec copies every span.
+
+## 7. Artifacts
+
+- `reports/POINTER-TOPK.md`: 256 pack, 0.722 top-4 byte.
+- `reports/POINTER-TOPK-a512-s8000.md`: 512 pack, 0.617 coverage,
+  0.710 top-4 byte, 0.438 exact top-4 bytes.
+- `runs/concept-pointer-code-a512-s8000/`: local model, lexicon, and
+  metrics (gitignored).
+- `reports/EVENT-LM.md`: retired event-fill path.
+- `reports/TPACK-SCORE-CROSS.md`: RD1b cross-project miss.
+- `reports/CONCEPT-POLICY.md`: complete policy, 0.655 / 2.63.

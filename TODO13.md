@@ -1,6 +1,6 @@
 # TODO13 — the concept policy, not the compressor
 
-Status: 2026-11-29. T9a done (the restriction wins, the head does not); T5 done; T7 or stop next. Supersedes `TODO12.md` as the working plan.
+Status: 2026-11-29. Record of T1-T11; `TODO14.md` is the working plan. Supersedes `TODO12.md`.
 `TODO12.md` is the record of T1-T10, the copy LM, the concept codec, and
 the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
 
@@ -34,9 +34,10 @@ the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
   **0.852** top-8, exact (`POINTER-TOPK.md`).  The event-fill LM is
   retired as the north-star path: it never sees the raw bytes, and an
   installed 256-fill pack still gives 0.118 conditional.
-- **The next task is T12: ship the 512 pack.**  The 512 pack holds
-  **0.710** top-4 byte, **0.438** exact, **1.400 B/decision**; wire it
-  into the codec/MCP.  1,024 is a paid option, not a sweep.  T7 is
+- **`TODO14.md` is the working plan.**  T12 ships the trained 512 pack:
+  **0.617 copy at 1.733 B/decision** (arithmetic); the top-4 diagnostic
+  is 0.710 byte / 0.438 exact / 1.400.  The 2.0 budget selects the 512
+  arithmetic codec over the complete policy (0.655 / 2.63).  T7 is
   secondary.
 - **DPO is not the next lever.**  It collapsed before; the learned head
   barely moves the ranking, so T9b is closed.
@@ -86,7 +87,7 @@ used, selects between exact alternatives, never against a wrong byte.
 | cross-project install, fastapi -> flask | **+0.091 bpb** literal gain; gate 0.15 | `TPACK-SCORE-CROSS.md` |
 | cross-project install, same repo split | **+0.163 bpb**; gate 0.15 pass | `TPACK-SCORE.md` |
 | installed-pack pointer, raw bytes | **0.722 top-4 / 0.852 top-8 byte**, exact | `POINTER-TOPK.md` |
-| installed pack 512, trained 8k | **0.710 top-4 byte**, coverage 0.617, exact **0.438**, 1.400 B/decision | `runs/concept-pointer-code-a512-s8000` |
+| installed pack 512, trained 8k | **0.617 copy / 1.733 B/decision** (arithmetic); top-4 diagnostic 0.710 byte / 0.438 exact / 1.400 | `POINTER-TOPK-a512-s8000.md` |
 | event-fill LM, full fill memory | 0.118 byte-weighted top-4 | representation failure |
 
 The concept memory is complementary: it adds 7.7 points of exact bytes
@@ -136,11 +137,10 @@ pointer is the bridge from representation to selection.
   0.118 is a representation failure: an event stream drops the raw
   bytes, and an installed 256-fill pack still gives 0.118 conditional.
   Retire the event-fill LM as the north-star path.
-- **The pack is the capacity lever.**  A trained 512-unit pack lifts
-  exact span bytes from 0.326 to **0.438** and bytes/decision from
-  1.478 to **1.400** (top-4 verified, literal misses).  A zero-shot 512
-  install loses (0.256), so the pack must train; 1,024 is a paid option,
-  not a sweep.
+- **The pack is the capacity lever.**  The 512 arithmetic codec copies
+  **0.617** at **1.733 B/decision** (256: 0.453 at 1.478); the top-4
+  mode copies 0.438 at 1.400.  Zero-shot installs lose (0.256); the pack
+  must train.  1,024 is a paid option, not a sweep.
 - **Cross-project template install misses the 0.15 gate.**  A fastapi
   source pack on flask scores **+0.091 bpb** literal gain (the same-repo
   split passes at +0.163).  Template coverage is 0.199 of flask test
@@ -192,16 +192,14 @@ pointer is the bridge from representation to selection.
    - the same-kind top-4 event pointer is an event-fill policy, not a
      byte-codec fill pointer.  Keep it in `event-lm` until a score tool
      exists; do not duplicate it inside `fillcopy`.
-4. **T11 — pointer codec as the policy. DONE.**
-   - 256 pack: **0.722** top-4 byte, exact **0.326**, 1.478 B/decision.
-   - 512 pack (8k steps): **0.710** top-4 byte, coverage 0.617, exact
-     **0.438**, **1.400 B/decision** (top-4 + literal misses).  A
-     zero-shot 512 install loses (0.256), so the pack must train.
-   - The fixed top-4 index is a capability at 256; at 512 it also wins
-     B/decision (1.400 vs 1.478).
-5. **T12 — ship the 512 pack. NEXT, CPU.**  Wire the 512 pack + top-4
-   verified mode into the codec/MCP; keep exactness.  1,024 is a paid
-   option, not a sweep.
+4. **T11 — pointer codec as the policy. DONE; see `TODO14.md`.**
+   - 256 arithmetic: 0.453 copy / 1.478 B/decision.
+   - 512 arithmetic: **0.617 copy / 1.733 B/decision**.
+   - 512 top-4 diagnostic: 0.710 byte, 0.438 exact, 1.400.
+   - The 512 arithmetic is the product under the 2.0 budget.
+5. **T12 — ship the 512 pack. NEXT; the detail is in `TODO14.md`.**
+   Wire the arithmetic 512 codec into the codec/MCP; keep exactness.
+   The top-4 mode is a diagnostic.  1,024 is a paid option, not a sweep.
 6. **T7 — 1-step copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is
    0.386 coverage at 100% precision and 1.56x.  It cuts checks; it does
    not move the selection.  Run only after T12.
@@ -220,8 +218,8 @@ pointer is the bridge from representation to selection.
 | ~~T9a~~ | fill pointer | `cml event-lm --pointer` | 0.249 top-4, +0.127; head +0.009 | done |
 | ~~T9b~~ | DPO on exact pairs | `cml event-lm --dpo` | closed; DPO collapses, head adds little | closed |
 | ~~T5~~ | product hardening | `cml mcp` codec, `cml patch` | MCP + patch + resume done; RD1b miss +0.091 | done |
-| ~~T11~~ | pointer codec price | `cml pointer-topk`, 512 run | 256: 0.722 / 0.326 / 1.478; 512: 0.710 / 0.438 / 1.400 | done |
-| **T12** | ship the 512 pack | codec/MCP with 512 + top-4 | exact; 0.438 exact bytes, 1.400 B/decision | CPU |
+| ~~T11~~ | pointer codec price | `cml pointer-topk`, 512 run | 256: 0.453 copy / 1.478; 512: 0.617 / 1.733 (arithmetic) | done |
+| **T12** | ship the 512 pack | codec/MCP with 512 arithmetic | exact; 0.617 copy, 1.733 B/decision | CPU |
 | **T7** | 1-step copy gate | copy head on the repo memory | secondary; cuts checks, not selection | paid |
 | ~~RD1b~~ | cross-project install | `cml tpack --score --pack a --repo b` | done; fastapi -> flask +0.091, miss 0.15 | done |
 | ~~T8~~ | arity-n concept memory | `cml concept-union` | 0.954; +0.077 | done |
