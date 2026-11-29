@@ -28,10 +28,15 @@ the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
   The learned head adds only **+0.009** top-1 / **+0.042** top-4 on the
   reachable subset; its top-1 mode fails the +10 gate.
 - **T5 is done.**  The MCP codec roundtrip, the patch breadth, RD1b (a
-  miss at +0.091), and the update-resume test are recorded.  The
-  same-kind event pointer stays in `event-lm`, not in the byte codec.
-  The next decision is T7 (paid, hard copy pairs) or stop; no gate is
-  open on CPU.
+  miss at +0.091), and the update-resume test are recorded.
+- **The way is the installed pack on raw bytes.**  The content-addressed
+  pointer over a 256-unit pack selects **0.722** of span bytes top-4 and
+  **0.852** top-8, exact (`POINTER-TOPK.md`).  The event-fill LM is
+  retired as the north-star path: it never sees the raw bytes, and an
+  installed 256-fill pack still gives 0.118 conditional.
+- **The next task is T11: the pointer codec as the policy.**  Price the
+  verified top-k index in B/decision and extend the pack; do not return
+  to the event-fill softmax.  T7 is secondary.
 - **DPO is not the next lever.**  It collapsed before; the learned head
   barely moves the ranking, so T9b is closed.
 
@@ -79,6 +84,8 @@ used, selects between exact alternatives, never against a wrong byte.
 | learned fill pointer, top-4 | 0.271 (+0.150); head +0.042 over identity | `EVENT-LM.md` |
 | cross-project install, fastapi -> flask | **+0.091 bpb** literal gain; gate 0.15 | `TPACK-SCORE-CROSS.md` |
 | cross-project install, same repo split | **+0.163 bpb**; gate 0.15 pass | `TPACK-SCORE.md` |
+| installed-pack pointer, raw bytes | **0.722 top-4 / 0.852 top-8 byte**, exact | `POINTER-TOPK.md` |
+| event-fill LM, full fill memory | 0.118 byte-weighted top-4 | representation failure |
 
 The concept memory is complementary: it adds 7.7 points of exact bytes
 over the flat copy.  It is representation, not reasoning.  The copy
@@ -121,6 +128,12 @@ pointer is the bridge from representation to selection.
   to **0.249** (+0.127) and new combinations from 0.036 to 0.261.  The
   learned head adds only +0.009 top-1 / +0.042 top-4 on the reachable
   subset, so the restriction, not the head, is the lever.
+- **The installed pack is the selector; raw bytes are the context.**
+  The content-addressed pointer over a 256-unit pack selects **0.722**
+  of span bytes top-4 and **0.852** top-8, exact.  The event-fill LM's
+  0.118 is a representation failure: an event stream drops the raw
+  bytes, and an installed 256-fill pack still gives 0.118 conditional.
+  Retire the event-fill LM as the north-star path.
 - **Cross-project template install misses the 0.15 gate.**  A fastapi
   source pack on flask scores **+0.091 bpb** literal gain (the same-repo
   split passes at +0.163).  Template coverage is 0.199 of flask test
@@ -172,12 +185,19 @@ pointer is the bridge from representation to selection.
    - the same-kind top-4 event pointer is an event-fill policy, not a
      byte-codec fill pointer.  Keep it in `event-lm` until a score tool
      exists; do not duplicate it inside `fillcopy`.
-4. **T7 — 1-step copy gate.**  The `COPY-LM-JOINT` gate is 0.386
-   coverage at 100% precision and 1.56x.  A DPO gate over hard copy
-   candidates; keep exactness and the bytes/check budget.
-5. **T8/T10 — done.**  The arity-n concept memory and the complete
+4. **T11 — pointer codec as the policy. NEXT, CPU.**
+   - Selector: the raw-byte content pointer over the installed 256-unit
+     pack; measured **0.722 top-4 / 0.852 top-8** byte-weighted, exact
+     (`POINTER-TOPK.md`).
+   - Price the verified top-k index in bytes/decision; the codec is
+     already 1.478 B/decision.  Extend the pack/parse if the price wins.
+   - Do not return to the event-fill softmax; it cannot see the bytes.
+5. **T7 — 1-step copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is
+   0.386 coverage at 100% precision and 1.56x.  It cuts checks; it does
+   not move the selection.  Run only after T11's price.
+6. **T8/T10 — done.**  The arity-n concept memory and the complete
    policy budget are recorded; do not rerun.
-6. **RD1b — cross-project install. DONE, miss.**  A fastapi source pack
+7. **RD1b — cross-project install. DONE, miss.**  A fastapi source pack
    on flask gives **+0.091 bpb** literal gain against the 0.15 gate
    (`TPACK-SCORE-CROSS.md`); the same-repo split passes at +0.163
    (`TPACK-SCORE.md`).  Template coverage (0.199) is the limit; do not
@@ -190,7 +210,8 @@ pointer is the bridge from representation to selection.
 | ~~T9a~~ | fill pointer | `cml event-lm --pointer` | 0.249 top-4, +0.127; head +0.009 | done |
 | ~~T9b~~ | DPO on exact pairs | `cml event-lm --dpo` | closed; DPO collapses, head adds little | closed |
 | ~~T5~~ | product hardening | `cml mcp` codec, `cml patch` | MCP + patch + resume done; RD1b miss +0.091 | done |
-| **T7** | 1-step copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid |
+| **T11** | pointer codec as the policy | `cml pointer-topk`, codec price | 0.722 top-4, exact; price B/decision | CPU |
+| **T7** | 1-step copy gate | copy head on the repo memory | secondary; cuts checks, not selection | paid |
 | ~~RD1b~~ | cross-project install | `cml tpack --score --pack a --repo b` | done; fastapi -> flask +0.091, miss 0.15 | done |
 | ~~T8~~ | arity-n concept memory | `cml concept-union` | 0.954; +0.077 | done |
 | ~~T10~~ | complete policy | `cml concept-policy` | 2.63 B/decision | done |
@@ -205,6 +226,9 @@ pointer is the bridge from representation to selection.
   the ranking, so T9b is closed.
 - **No learned head on top of the restriction.**  It buys +0.009 top-1 /
   +0.042 top-4 on the reachable subset; the restriction buys +0.127.
+- **No event-fill softmax as the north-star path.**  The event stream
+  drops the raw bytes; an installed 256-fill pack still gives 0.118
+  byte-weighted top-4.  The installed raw-byte pointer gives 0.722.
 - **No top-1 framing for the pointer product.**  The policy is top-k
   verified; the learned top-1 arm is the negative.
 - **No copy-vs-wrong pairs.**  Use hard pairs where both candidates are

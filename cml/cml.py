@@ -8754,6 +8754,48 @@ def recorded_report() -> int:
     return 0
 
 
+def run_pointer_topk(run_id: str) -> int:
+    import codec
+    import pointer
+
+    run = RUNS / run_id
+    metrics = json.loads((run / "metrics.json").read_text())
+    lex = codec.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
+    model = pointer.load_model(run / "model.pt")
+    corpus = code_corpus()
+    if corpus.sha != metrics["corpus_sha"]:
+        corpus = code_scale_corpus(metrics["train_bytes"] + metrics["test_bytes"])
+    if corpus.train_sha != metrics["train_sha"]:
+        raise SystemExit("pointer-topk: corpus train sha mismatch")
+    data = corpus.test[: metrics["test_bytes"]]
+    res = pointer.eval_topk(model, data, lex)
+    rows = "\n".join(
+        f"| {n} | {v['unweighted']:.3f} | {v['byte']:.3f} |"
+        for n, v in sorted(res["topk"].items())
+    )
+    text = "\n".join(
+        [
+            "# Pointer top-k: exact unit selection over the installed pack",
+            "",
+            f"- run `{run_id}`: {res['units']} installed units, "
+            f"{res['spans']:,} span targets, {res['span_bytes']:,} span bytes",
+            f"- held-out test: {len(data):,} B",
+            "",
+            "| k | top-k unweighted | top-k byte-weighted |",
+            "|---:|---:|---:|",
+            rows,
+            "",
+            "The encoder verifies the exact unit; top-k is the proposal "
+            "recall, not the codec exactness.",
+            "",
+        ]
+    )
+    write_text(REPORTS / "POINTER-TOPK.md", text)
+    write_json(REPORTS / "pointer-topk.json", {"run": run_id, **res, "git": git_sha()})
+    print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="cml")
     sub = p.add_subparsers(dest="cmd")
@@ -9032,6 +9074,8 @@ def main(argv: list[str] | None = None) -> int:
         row.add_argument("--out", type=Path)
         row.add_argument("--min-fill", type=int, default=8)
         row.add_argument("--max-n", type=int, default=6)
+    ptk = sub.add_parser("pointer-topk")
+    ptk.add_argument("--run", default="concept-pointer-code-p5m-s8000")
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9551,6 +9595,8 @@ def main(argv: list[str] | None = None) -> int:
             a.diff,
             a.pack if a.score else None,
         )
+    if a.cmd == "pointer-topk":
+        return run_pointer_topk(a.run)
     if a.cmd == "concept-codec":
         import tpack
 

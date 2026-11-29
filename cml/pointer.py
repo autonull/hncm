@@ -472,6 +472,58 @@ def elements(data: bytes, lex: codec.Lexicon) -> np.ndarray:
     return np.asarray([s if s >= 0 else k - 1 - s for s in parse], dtype=np.int64)
 
 
+@torch.no_grad()
+def eval_topk(
+    model: PointerLM,
+    data: bytes,
+    lex: codec.Lexicon,
+    seq: int = 256,
+    ks: tuple[int, ...] = (1, 4, 8),
+) -> dict:
+    """Exact-unit recall over the installed lexicon, byte-weighted."""
+    els = elements(data, lex)
+    k = len(lex.units)
+    device = next(model.parameters()).device
+    model.eval()
+    hits = {n: 0 for n in ks}
+    covered = {n: 0 for n in ks}
+    spans = span_bytes = 0
+    for a in range(0, len(els) - 1, seq):
+        chunk = els[a : a + seq]
+        t = len(chunk) - 1
+        if t <= 0:
+            break
+        ids = torch.as_tensor(chunk[:-1]).view(1, -1).to(device)
+        y = torch.as_tensor(chunk[1:]).to(device)
+        logits, _, _ = model(ids, lex.units)
+        ptr = logits.view(t, -1)[:, :k]
+        span = y < k
+        if not bool(span.any()):
+            continue
+        order = ptr[span].argsort(dim=-1, descending=True)
+        for row, tid in enumerate(y[span].tolist()):
+            width = len(lex.units[tid])
+            spans += 1
+            span_bytes += width
+            rank = order[row].tolist()
+            for n in ks:
+                if tid in rank[:n]:
+                    hits[n] += 1
+                    covered[n] += width
+    return {
+        "units": k,
+        "spans": spans,
+        "span_bytes": span_bytes,
+        "topk": {
+            n: {
+                "unweighted": hits[n] / max(spans, 1),
+                "byte": covered[n] / max(span_bytes, 1),
+            }
+            for n in ks
+        },
+    }
+
+
 def _cdf(q: np.ndarray) -> np.ndarray:
     return np.concatenate(([0], np.cumsum(q)))
 
