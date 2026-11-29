@@ -3,7 +3,8 @@
 Tools: repo_files, repo_search, repo_read, repo_versions, repo_diff.
 Resources: every file as `repo://<path>` (latest) or `repo://<path>@<n>`.
 With `--pack`, also serves Template Packs as `template://<name>`
-(pinned version `template://<name>@<sha256>`) plus `pack_search`.
+(pinned version `template://<name>@<sha256>`) plus `pack_search` and
+`concept_roundtrip` (exact encode/decode of one indexed file).
 Every read decodes the exact chain and checks its SHA; search is exact text.
 Run: `uv run cml mcp --index <repo-index>`.
 """
@@ -17,6 +18,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+import fillcopy
 import memory
 import tpack
 
@@ -88,6 +90,24 @@ PACK_TOOLS = [
                 "limit": {"type": "integer", "default": 20},
             },
             "required": ["pack", "query"],
+        },
+    },
+    {
+        "name": "concept_roundtrip",
+        "description": (
+            "Encode and decode one indexed file with a Template Pack; "
+            "exact or refusal, with the decision count."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack": {"type": "string"},
+                "path": {"type": "string"},
+                "version": {"type": "integer", "default": -1},
+                "min_fill": {"type": "integer", "default": 8},
+                "max_n": {"type": "integer", "default": 6},
+            },
+            "required": ["pack", "path"],
         },
     },
 ]
@@ -336,6 +356,44 @@ def call(
         except KeyError:
             return _text(f"pack_search: unknown pack {pack_name!r}", True)
         return _text(json.dumps(hits, indent=1) if hits else f"no hit for {query!r}")
+    if name == "concept_roundtrip":
+        if packs is None:
+            return _text("concept_roundtrip: no Template Packs loaded", True)
+        if index is None:
+            return _text("concept_roundtrip: no repo index loaded", True)
+        try:
+            pack = packs.pack(str(args.get("pack", "")))
+            path = str(args.get("path", ""))
+            data = index.version(path, int(args.get("version", -1)))
+        except (KeyError, IndexError) as exc:
+            return _text(f"concept_roundtrip: {type(exc).__name__}: {exc}", True)
+        lib = tpack.lib_from_pack(pack)
+        memory_bytes = b"\n".join(index.version(p, -1) for p in sorted(index.rows))
+        blob, stats = fillcopy.encode(
+            data,
+            lib,
+            memory_bytes,
+            int(args.get("min_fill", 8)),
+            int(args.get("max_n", 6)),
+        )
+        if fillcopy.decode(blob, tpack.order(pack), memory_bytes) != data:
+            return _text("concept_roundtrip: decode mismatch", True)
+        row = stats.as_dict()
+        return _text(
+            json.dumps(
+                {
+                    "pack": str(args.get("pack", "")),
+                    "path": path,
+                    "bytes": len(data),
+                    "frame": len(blob),
+                    "decisions": row["decisions"],
+                    "decisions_per_byte": row["decisions"] / max(len(data), 1),
+                    "B_per_decision": len(data) / max(row["decisions"], 1),
+                    "exact": True,
+                },
+                indent=1,
+            )
+        )
     if index is None:
         return _text(f"{name}: no repo index loaded", True)
     if name == "repo_files":

@@ -368,13 +368,17 @@ def run_score(pack_path: Path, repo: Path, max_bytes: int = 2_000_000) -> int:
         "",
     ]
     text = "\n".join(lines)
-    cml.write_text(cml.REPORTS / "TPACK-SCORE.md", text)
+    cross = Path(pack["root"]).resolve() != repo.resolve()
+    stem = "TPACK-SCORE-CROSS" if cross else "TPACK-SCORE"
+    cml.write_text(cml.REPORTS / f"{stem}.md", text)
     cml.write_json(
-        cml.REPORTS / "tpack-score.json",
+        cml.REPORTS / f"{stem.lower()}.json",
         {
             "pack": str(pack_path),
             "pack_sha256": digest(pack_path),
+            "pack_root": pack["root"],
             "repo": str(repo),
+            "cross": cross,
             "a_files": len(a_train),
             "a_bytes": len(a_data),
             "b_train_files": len(b_train),
@@ -401,6 +405,10 @@ def memory_bytes(path: Path) -> bytes:
 
 def _order(lib: dict[tuple[bytes, ...], int]) -> list[tuple[bytes, ...]]:
     return sorted(lib, key=lambda key: (-lib[key], key))
+
+
+def order(pack: dict) -> list[tuple[bytes, ...]]:
+    return _order(lib_from_pack(pack))
 
 
 def run_fit(

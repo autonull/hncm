@@ -8,6 +8,21 @@ import memory
 import tools
 
 
+def ud(a: str, b: str, name: str) -> str:
+    return (
+        "\n".join(
+            difflib.unified_diff(
+                a.splitlines(),
+                b.splitlines(),
+                fromfile=name,
+                tofile=name,
+                lineterm="",
+            )
+        )
+        + "\n"
+    )
+
+
 def test_patch_guard_exact_and_reject(tmp_path: Path) -> None:
     base = tmp_path / "old.py"
     new = tmp_path / "new.py"
@@ -29,6 +44,55 @@ def test_patch_guard_exact_and_reject(tmp_path: Path) -> None:
     assert tools.run_patch(base, diff, new, 0) == 0
     with pytest.raises(SystemExit):
         tools.run_patch(base, diff, base, 0)
+
+
+def test_patch_guard_breadth(tmp_path: Path) -> None:
+    base = tmp_path / "a.py"
+    base.write_text("alpha\nbeta\n")
+    new = tmp_path / "new.py"
+    new.write_text("alpha\nBETA\ngamma\n")
+    empty = tmp_path / "empty.diff"
+    empty.write_text("")
+    assert tools.run_patch(base, empty, base, 0) == 0
+    bad = tmp_path / "bad.diff"
+    bad.write_text("not a diff\n")
+    with pytest.raises(SystemExit):
+        tools.run_patch(base, bad, base, 0)
+    other = ud("alpha\nbeta\n", "alpha\nBETA\n", "a.py") + ud(
+        "gamma\n", "GAMMA\n", "b.py"
+    )
+    multi = tmp_path / "multi.diff"
+    multi.write_text(other)
+    with pytest.raises(SystemExit):
+        tools.run_patch(base, multi, new, 0)
+    old = "\n".join(f"line{i}" for i in range(20)) + "\n"
+    changed = old.replace("line1\n", "LINE1\n").replace("line18\n", "LINE18\n")
+    lines = list(
+        difflib.unified_diff(
+            old.splitlines(),
+            changed.splitlines(),
+            fromfile="a.py",
+            tofile="a.py",
+            lineterm="",
+        )
+    )
+    head = lines[:2]
+    hunks: list[list[str]] = []
+    for line in lines[2:]:
+        if line.startswith("@@"):
+            hunks.append([line])
+        else:
+            hunks[-1].append(line)
+    reordered = tmp_path / "reordered.diff"
+    reordered.write_text("\n".join(head + hunks[1] + hunks[0]) + "\n")
+    backing = tmp_path / "old.py"
+    backing.write_text(old)
+    wanted = tmp_path / "wanted.py"
+    wanted.write_text(changed)
+    try:
+        assert tools.run_patch(backing, reordered, wanted, 0) == 0
+    except SystemExit:
+        pass
 
 
 def test_logdelta_roundtrip(tmp_path: Path) -> None:

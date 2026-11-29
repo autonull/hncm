@@ -5,6 +5,7 @@ from pathlib import Path
 
 import mcp_server
 import memory
+import pytest
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -136,6 +137,40 @@ def test_repo_update_appends_without_rebuild(tmp_path: Path, monkeypatch) -> Non
     _build(repo, out, update=True)
     assert encoded == []
     assert (out / "manifest.json").read_bytes() == before
+
+
+def test_repo_update_resumes_after_failure(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "a.py").write_text("alpha\n" * 100)
+    (repo / "b.py").write_text("beta\n" * 100)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "v1")
+    out = tmp_path / "idx"
+    _build(repo, out)
+    (repo / "a.py").write_text("alpha\n" * 100 + "new\n")
+    (repo / "b.py").write_text("beta\n" * 100 + "new\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "v2")
+    real = memory.write_chain
+    state = {"fail": True}
+
+    def flaky(path: Path, blob: bytes) -> None:
+        if state["fail"] and path.suffix == ".cmlh":
+            state["fail"] = False
+            raise OSError("simulated crash")
+        real(path, blob)
+
+    monkeypatch.setattr(memory, "write_chain", flaky)
+    with pytest.raises(OSError):
+        _build(repo, out, update=True)
+    monkeypatch.setattr(memory, "write_chain", real)
+    _build(repo, out, update=True)
+    manifest = json.loads((out / "manifest.json").read_text())
+    for row in manifest["files"]:
+        _, versions = memory.load_chain(out / row["file"])
+        assert versions[-1] == (repo / row["path"]).read_bytes()
 
 
 def test_repo_global_update_appends_exact(tmp_path: Path) -> None:

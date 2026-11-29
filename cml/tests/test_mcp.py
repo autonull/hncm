@@ -127,7 +127,10 @@ def test_mcp_pack_resources(tmp_path: Path) -> None:
     )
     names = {t["name"] for t in tools["result"]["tools"]}
     assert len(mcp_server.TOOLS) == 5
-    assert names == {t["name"] for t in mcp_server.TOOLS} | {"pack_search"}
+    assert names == {t["name"] for t in mcp_server.TOOLS} | {
+        "pack_search",
+        "concept_roundtrip",
+    }
 
     read = mcp_server.handle(
         None,
@@ -181,6 +184,44 @@ def test_mcp_pack_resources(tmp_path: Path) -> None:
         packs=packs,
     )
     assert "template" in search["result"]["content"][0]["text"]
+
+
+def test_mcp_concept_roundtrip(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    data = b"def alpha(x):\n    return x + 1\n"
+    (src / "a.py").write_bytes(data)
+    pack_path = tmp_path / "repo.tpack"
+    tpack.save(tpack.build(src, min_fill=4, min_count=1, max_n=8), pack_path)
+    idx = tmp_path / "idx"
+    idx.mkdir()
+    blob = memory.encode_chain([data], "a.py", ["c0"], memory.ChainConfig())
+    (idx / "a.py.cmlh").write_bytes(blob)
+    (idx / "manifest.json").write_text(
+        json.dumps(
+            {
+                "stats": {"exact": True},
+                "files": [{"path": "a.py", "file": "a.py.cmlh"}],
+            }
+        )
+    )
+    out = mcp_server.handle(
+        mcp_server.Index(idx),
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "concept_roundtrip",
+                "arguments": {"pack": "repo.tpack", "path": "a.py"},
+            },
+        },
+        packs=mcp_server.Packs([pack_path]),
+    )
+    row = json.loads(out["result"]["content"][0]["text"])
+    assert row["exact"] is True
+    assert row["bytes"] == len(data)
+    assert row["frame"] > 0
 
 
 def test_mcp_global_ranges(tmp_path: Path) -> None:

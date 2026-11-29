@@ -1,6 +1,6 @@
 # TODO13 — the concept policy, not the compressor
 
-Status: 2026-11-29. T9a done (the restriction wins, the head does not); T5 next. Supersedes `TODO12.md` as the working plan.
+Status: 2026-11-29. T9a done (the restriction wins, the head does not); T5 done; T7 or stop next. Supersedes `TODO12.md` as the working plan.
 `TODO12.md` is the record of T1-T10, the copy LM, the concept codec, and
 the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
 
@@ -27,9 +27,11 @@ the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
   on new combinations, for 2 bits per pointed fill and no trunk change.
   The learned head adds only **+0.009** top-1 / **+0.042** top-4 on the
   reachable subset; its top-1 mode fails the +10 gate.
-- **The next task is T5: product hardening.**  Wire the same-kind top-4
-  verified pointer into the concept codec/MCP, then RD1b, the patch
-  breadth, and the resume gates.
+- **T5 is done.**  The MCP codec roundtrip, the patch breadth, RD1b (a
+  miss at +0.091), and the update-resume test are recorded.  The
+  same-kind event pointer stays in `event-lm`, not in the byte codec.
+  The next decision is T7 (paid, hard copy pairs) or stop; no gate is
+  open on CPU.
 - **DPO is not the next lever.**  It collapsed before; the learned head
   barely moves the ranking, so T9b is closed.
 
@@ -75,6 +77,8 @@ used, selects between exact alternatives, never against a wrong byte.
 | fill pointer, same-kind top-4 verified | **0.249 / 0.261 new**, +0.127, 2 bits | `EVENT-LM.md` |
 | learned fill pointer, top-1 | 0.146 (+0.024), below the +3 stop | `EVENT-LM.md` |
 | learned fill pointer, top-4 | 0.271 (+0.150); head +0.042 over identity | `EVENT-LM.md` |
+| cross-project install, fastapi -> flask | **+0.091 bpb** literal gain; gate 0.15 | `TPACK-SCORE-CROSS.md` |
+| cross-project install, same repo split | **+0.163 bpb**; gate 0.15 pass | `TPACK-SCORE.md` |
 
 The concept memory is complementary: it adds 7.7 points of exact bytes
 over the flat copy.  It is representation, not reasoning.  The copy
@@ -95,6 +99,9 @@ pointer is the bridge from representation to selection.
 | event SFT | `cml event-lm` | 0.127 fill, 0.056 new combos | `test_eventlm.py` |
 | event DPO | `cml event-lm --dpo` | aggressive collapse, conservative tie | `test_eventlm.py` |
 | event fill pointer | `cml event-lm --pointer` | 0.249 top-4 verified, exact | `test_eventlm.py` |
+| MCP concept roundtrip | `cml mcp --pack` | exact encode/decode/score; refusal | `test_mcp.py` |
+| patch guard breadth | `cml patch` | empty/reordered/malformed/multi-file exact or refusal | `test_tools.py` |
+| repo update resume | `cml repo --update` | byte-exact after a mid-write failure | `test_repo_memory.py` |
 
 ## 2. What the research established
 
@@ -114,6 +121,11 @@ pointer is the bridge from representation to selection.
   to **0.249** (+0.127) and new combinations from 0.036 to 0.261.  The
   learned head adds only +0.009 top-1 / +0.042 top-4 on the reachable
   subset, so the restriction, not the head, is the lever.
+- **Cross-project template install misses the 0.15 gate.**  A fastapi
+  source pack on flask scores **+0.091 bpb** literal gain (the same-repo
+  split passes at +0.163).  Template coverage is 0.199 of flask test
+  bytes, below the byte-copy coverage (0.835-0.892), so a repo-memory
+  pack is the cross-project product, not the template pack.
 - **DPO cannot create the capability.**  Aggressive DPO collapses the
   SFT policy; conservative DPO ties.  The pointer head adds only +0.009
   top-1 / +0.042 top-4, so T9b is closed; DPO would not move a ranking
@@ -141,25 +153,35 @@ pointer is the bridge from representation to selection.
    - The learned head adds **+0.009** top-1 / **+0.042** top-4 on the
      reachable subset; it does not justify a training stage.
    - Artifacts: `cml event-lm --pointer`, `reports/EVENT-LM.md`,
-     `reports/event-lm.json`; 111 tests pass.
+     `reports/event-lm.json`; 114 tests pass.
 2. **T9b — DPO. CLOSED.**  The plan allowed it only after a strong
    pointer; the head barely moves the ranking, and aggressive DPO
    collapsed before (0.129 -> 0.058).  Do not run it.
-3. **T5 — product hardening. NEXT, CPU.**
-   - Wire the same-kind top-4 verified pointer into `concept-codec`
-     score/encode and the MCP (`concept://`), exact or refusal.
-   - **RD1b:** cross-project install `tpack --score --pack a --repo b`;
-     gate >=0.15 bpb, exact.
+3. **T5 — product hardening. DONE, CPU.**
+   - MCP codec: `concept_roundtrip` ships exact encode/decode/score over
+     one indexed file, with refusal; `test_mcp.py` covers it.
+   - **RD1b:** cross-project install measured: fastapi -> flask
+     **+0.091 bpb**, a miss of the 0.15 gate (`TPACK-SCORE-CROSS.md`).
+     The same-repo split passes at +0.163 (`TPACK-SCORE.md`).  Do not
+     rerun; the limit is template coverage (0.199 of flask test bytes).
    - patch-guard breadth: empty, reordered, malformed, and multi-file
-     diffs refuse or apply exactly.
-   - repo memory/delta: checkpoint and update resume tests.
+     diffs apply exactly or refuse; `test_tools.py` covers all four.
+   - repo memory/delta: `test_repo_update_resumes_after_failure` simulates
+     a mid-update write failure and the rerun is byte-exact; the existing
+     checkpoint/update tests cover the rest (`test_repo_memory.py`).
+   - the same-kind top-4 event pointer is an event-fill policy, not a
+     byte-codec fill pointer.  Keep it in `event-lm` until a score tool
+     exists; do not duplicate it inside `fillcopy`.
 4. **T7 — 1-step copy gate.**  The `COPY-LM-JOINT` gate is 0.386
    coverage at 100% precision and 1.56x.  A DPO gate over hard copy
    candidates; keep exactness and the bytes/check budget.
 5. **T8/T10 — done.**  The arity-n concept memory and the complete
    policy budget are recorded; do not rerun.
-6. **RD1b — cross-project install.**  A pack from repo A scored on repo
-   B; gate >=0.15 bpb, exact; CPU.
+6. **RD1b — cross-project install. DONE, miss.**  A fastapi source pack
+   on flask gives **+0.091 bpb** literal gain against the 0.15 gate
+   (`TPACK-SCORE-CROSS.md`); the same-repo split passes at +0.163
+   (`TPACK-SCORE.md`).  Template coverage (0.199) is the limit; do not
+   rerun.
 
 ## 4. Queue
 
@@ -167,9 +189,9 @@ pointer is the bridge from representation to selection.
 |---|---|---|---|---|
 | ~~T9a~~ | fill pointer | `cml event-lm --pointer` | 0.249 top-4, +0.127; head +0.009 | done |
 | ~~T9b~~ | DPO on exact pairs | `cml event-lm --dpo` | closed; DPO collapses, head adds little | closed |
-| **T5** | product hardening | `cml concept-codec/mcp`, `cml patch` | exact or refusal | CPU |
+| ~~T5~~ | product hardening | `cml mcp` codec, `cml patch` | MCP + patch + resume done; RD1b miss +0.091 | done |
 | **T7** | 1-step copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid |
-| **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | >=0.15 bpb, exact | CPU |
+| ~~RD1b~~ | cross-project install | `cml tpack --score --pack a --repo b` | done; fastapi -> flask +0.091, miss 0.15 | done |
 | ~~T8~~ | arity-n concept memory | `cml concept-union` | 0.954; +0.077 | done |
 | ~~T10~~ | complete policy | `cml concept-policy` | 2.63 B/decision | done |
 | ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` | 0.993 / 0.871 | done |
