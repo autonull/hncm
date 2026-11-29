@@ -1,6 +1,15 @@
 {
  "pack": "/tmp/cml.tpack",
- "memory": 955781,
+ "memory": 959913,
+ "frame": 20614,
+ "header": {
+  "version": 1,
+  "length": 29896,
+  "sha256": "0746670a11ef648bb01f0586eb1aa1ffeb8568c564ba24f8a167c682b19f796c",
+  "pack_sha": "77f796e92f92fb52c58251f497dc93754351586e6e5b399af4b599e84ed02b31",
+  "min_fill": 8,
+  "max_n": 6
+ },
  "stats": {
   "templates": 3630,
   "fills": 635,

@@ -50,6 +50,15 @@ def test_dpo_reject_and_loss_run_on_cpu() -> None:
     assert loss.ndim == 0 and torch.isfinite(loss)
 
 
+def test_copy_probe_is_bounded() -> None:
+    lib = eventlm.build_library(DATA, min_count=1, max_n=8)
+    stream = eventlm.events(DATA, lib, max_n=8)
+    probe = eventlm.copy_probe(stream, lib)
+    assert probe["fills"] > 0
+    assert 0.0 <= probe["context"] <= 1.0
+    assert 0.0 <= probe["recent"] <= 1.0
+
+
 def test_split_keeps_every_event() -> None:
     lib = eventlm.build_library(DATA, min_count=1, max_n=8)
     stream = eventlm.events(DATA, lib, max_n=8)

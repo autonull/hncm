@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import struct
 import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -420,6 +421,45 @@ def run_fit(
     return 0
 
 
+MAGIC = b"CMLC"
+
+
+def pack_container(
+    blob: bytes,
+    data: bytes,
+    pack_path: Path,
+    min_fill: int,
+    max_n: int,
+) -> bytes:
+    """A self-describing frame: magic, header, then the fill-copy blob."""
+    header = json.dumps(
+        {
+            "version": 1,
+            "length": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "pack_sha": digest(pack_path),
+            "min_fill": min_fill,
+            "max_n": max_n,
+        },
+        separators=(",", ":"),
+    ).encode()
+    return MAGIC + struct.pack("<I", len(header)) + header + blob
+
+
+def unpack_container(box: bytes) -> tuple[dict, bytes]:
+    if box[:4] != MAGIC:
+        raise SystemExit("concept-codec: bad magic")
+    size = struct.unpack_from("<I", box, 4)[0]
+    return json.loads(box[8 : 8 + size]), box[8 + size :]
+
+
+def _decode(blob: bytes, order: list[tuple[bytes, ...]], memory: bytes) -> bytes:
+    try:
+        return fillcopy.decode(blob, order, memory)
+    except Exception as exc:
+        raise SystemExit(f"concept-codec: corrupt frame: {exc}") from exc
+
+
 def run_codec(
     op: str,
     pack_path: Path,
@@ -430,36 +470,39 @@ def run_codec(
     max_n: int = 6,
 ) -> int:
     """Encode, decode, or score one file with an installed concept pack."""
-    import fillcopy
-
     pack = load(pack_path)
     lib = lib_from_pack(pack)
     order = _order(lib)
     memory = memory_bytes(memory_path) if memory_path else b""
-    if input_path is None or out_path is None and op != "score":
+    if input_path is None or (op != "score" and out_path is None):
         raise SystemExit("concept-codec: encode/decode need --in and --out")
     if op in ("encode", "score"):
         data = input_path.read_bytes()
         blob, stats = fillcopy.encode(data, lib, memory, min_fill, max_n)
+        box = pack_container(blob, data, pack_path, min_fill, max_n)
         if op == "encode":
-            out_path.write_bytes(blob)
+            out_path.write_bytes(box)
             print(
-                f"concept-codec: {len(data):,} B -> {len(blob):,} B "
-                f"({len(blob) / max(len(data), 1):.3f} B/B), "
+                f"concept-codec: {len(data):,} B -> {len(box):,} B "
+                f"({len(box) / max(len(data), 1):.3f} B/B), "
                 f"{stats.decisions / max(len(data), 1):.3f} decisions/B",
                 flush=True,
             )
             return 0
-        back = fillcopy.decode(blob, order, memory)
-        if back != data:
-            raise SystemExit("concept-codec: round-trip failed")
+        header, raw = unpack_container(box)
+        back = _decode(raw, order, memory)
+        if (
+            len(back) != header["length"]
+            or hashlib.sha256(back).hexdigest() != header["sha256"]
+        ):
+            raise SystemExit("concept-codec: digest mismatch")
         n = max(len(data), 1)
         lines = [
             "# Concept codec: exact templates, fills, and memory",
             "",
             f"- pack `{pack_path}`: {len(lib):,} templates; memory {len(memory):,} B",
-            f"- file `{input_path}`: {n:,} B; blob {len(blob):,} B "
-            f"({len(blob) / n:.3f} B/B)",
+            f"- file `{input_path}`: {n:,} B; frame {len(box):,} B "
+            f"({len(box) / n:.3f} B/B)",
             f"- fixed {stats.fixed_bytes / n:.3f}, fill "
             f"{stats.fill_bytes / n:.3f}, literal "
             f"{stats.literal_bytes / n:.3f}",
@@ -469,14 +512,14 @@ def run_codec(
             f"- {stats.decisions / n:.3f} decisions/B; "
             f"{n / max(stats.decisions, 1):.2f} B/decision",
             f"- round-trip {'OK' if stats.roundtrip else 'FAIL'}; "
-            f"table {stats.table_bytes:,} B",
+            f"digest OK; table {stats.table_bytes:,} B",
             "",
             "## Read",
             "",
             "- every fixed byte is a template emission; every fill is an "
             "exact local or memory pointer, or a literal run.",
-            "- the decoder replays the same table and memory; verification "
-            "is a byte comparison, not a model call.",
+            "- the frame carries the length, the SHA-256, and the pack "
+            "SHA; a tampered or mis-installed frame is refused.",
             f"- the table is charged once ({stats.table_bytes:,} B); on a "
             "small file it dominates. This is an exact structural product, "
             "not a ratio win below the break-even.",
@@ -488,14 +531,26 @@ def run_codec(
         cml.write_text(cml.REPORTS / "CONCEPT-CODEC.md", text)
         cml.write_json(
             cml.REPORTS / "concept-codec.json",
-            {"pack": str(pack_path), "memory": len(memory), "stats": stats.as_dict()},
+            {
+                "pack": str(pack_path),
+                "memory": len(memory),
+                "frame": len(box),
+                "header": header,
+                "stats": stats.as_dict(),
+            },
         )
         print(text)
         return 0
-    blob = input_path.read_bytes()
-    back = fillcopy.decode(blob, order, memory)
+    box = input_path.read_bytes()
+    header, blob = unpack_container(box)
+    back = _decode(blob, order, memory)
+    if (
+        len(back) != header["length"]
+        or hashlib.sha256(back).hexdigest() != header["sha256"]
+    ):
+        raise SystemExit("concept-codec: digest mismatch")
     out_path.write_bytes(back)
-    print(f"concept-codec: {len(blob):,} B -> {len(back):,} B", flush=True)
+    print(f"concept-codec: {len(box):,} B -> {len(back):,} B", flush=True)
     return 0
 
 

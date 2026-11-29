@@ -3,23 +3,11 @@
   {
    "arm": "template-event (SFT)",
    "params": 7243392,
-   "seconds": 15.7,
-   "bits_per_byte": 1.7953491503822845,
-   "fill_accuracy": 0.11709047900650503,
+   "seconds": 13.9,
+   "bits_per_byte": 1.8022636075522716,
+   "fill_accuracy": 0.12655233589591958,
    "held_accuracy": 0.0,
-   "combo_accuracy": 0.040740740740740744,
-   "fills": 1691,
-   "held_fills": 0,
-   "combo_fills": 1080
-  },
-  {
-   "arm": "template-event + DPO",
-   "params": 7243392,
-   "seconds": 16.7,
-   "bits_per_byte": 1.7955050930335086,
-   "fill_accuracy": 0.11709047900650503,
-   "held_accuracy": 0.0,
-   "combo_accuracy": 0.041666666666666664,
+   "combo_accuracy": 0.05648148148148148,
    "fills": 1691,
    "held_fills": 0,
    "combo_fills": 1080
@@ -37,5 +25,10 @@
    "combo_accuracy": 0.014222222222222223
   }
  ],
- "git": "aff594a37a1a42d5ebca1a347f09f1caf584c40b"
+ "copy": {
+  "fills": 1761,
+  "context": 0.7512776831345827,
+  "recent": 0.09937535491198182
+ },
+ "git": "d2b7c851ee2094342fb0bdf8a8728e6461456938"
 }

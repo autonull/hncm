@@ -430,6 +430,32 @@ def train_dpo(
     return time.perf_counter() - started
 
 
+def copy_probe(stream: list[Event], lib: Library) -> dict:
+    """How often an exact fill is in the prior context, and a recent copy wins.
+
+    `context` is the ceiling for a zero-training pointer: the exact fill
+    value appeared earlier in the stream.  `recent` is the trivial policy
+    that copies the most recent same-kind fill.
+    """
+    total = context = recent = 0
+    prior: list[int] = []
+    for event in stream:
+        for fid in event.fids:
+            kind, value = lib.fills[fid]
+            total += 1
+            if any(lib.fills[p][1] == value for p in prior):
+                context += 1
+            cand = next((p for p in reversed(prior) if lib.fills[p][0] == kind), -1)
+            if cand >= 0 and lib.fills[cand][1] == value:
+                recent += 1
+            prior.append(fid)
+    return {
+        "fills": total,
+        "context": context / max(total, 1),
+        "recent": recent / max(total, 1),
+    }
+
+
 def run(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -509,6 +535,7 @@ def run(
             batch,
         )
     baselines = count_baselines(test_events, lib, held, seen)
+    probe = copy_probe(test_events, lib)
     rows = [
         {
             "arm": "template-event (SFT)",
@@ -560,6 +587,14 @@ def run(
         f"{baselines[1]['combo_accuracy']:.1%}. Fill IDs are expensive; "
         "the next lever is long fills (>=8 B) with a local copy pointer, "
         "not a larger fill softmax.",
+        "",
+        "## Copy pointer",
+        "",
+        f"- exact fill in prior context: **{probe['context']:.3f}** "
+        "(the ceiling for a zero-training pointer)",
+        f"- most recent same-kind fill: {probe['recent']:.3f} "
+        "(a trivial pointer policy)",
+        f"- SFT fill accuracy: {final['fill_accuracy']:.3f}",
     ]
     if dpo:
         lines.append(
@@ -572,6 +607,9 @@ def run(
     lines += ["", f"Took {secs + dpo_secs:.0f} s on one GPU.", ""]
     text = "\n".join(lines)
     cml.write_text(cml.REPORTS / "EVENT-LM.md", text)
-    cml.write_json(cml.REPORTS / "event-lm.json", {"rows": rows, "git": cml.git_sha()})
+    cml.write_json(
+        cml.REPORTS / "event-lm.json",
+        {"rows": rows, "copy": probe, "git": cml.git_sha()},
+    )
     print(text)
     return 0
