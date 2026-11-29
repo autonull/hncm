@@ -97,6 +97,65 @@ class ModernBlock(nn.Module):
         return x + self.mlp(self.ln2(x))
 
 
+def _rotate_half(x: torch.Tensor) -> torch.Tensor:
+    a, b = x.chunk(2, dim=-1)
+    return torch.cat((-b, a), dim=-1)
+
+
+class RopeBlock(nn.Module):
+    """Pre-LN attention with rotary positions and residual dropout."""
+
+    def __init__(self, d: int, heads: int, seq: int, p: float):
+        super().__init__()
+        self.heads = heads
+        self.ln1 = nn.LayerNorm(d)
+        self.qkv = nn.Linear(d, 3 * d, bias=False)
+        self.proj = nn.Linear(d, d, bias=False)
+        self.ln2 = nn.LayerNorm(d)
+        self.fc = nn.Linear(d, 4 * d)
+        self.out = nn.Linear(4 * d, d)
+        self.drop = nn.Dropout(p)
+        inv = 1.0 / (10000 ** (torch.arange(0, d // heads, 2).float() / (d // heads)))
+        emb = torch.cat((torch.outer(torch.arange(seq).float(), inv),) * 2, -1)
+        self.register_buffer("cos", emb.cos(), persistent=False)
+        self.register_buffer("sin", emb.sin(), persistent=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        b, t, d = x.shape
+        qkv = self.qkv(self.ln1(x))
+        q, k, v = qkv.chunk(3, dim=-1)
+        shape = (b, t, self.heads, d // self.heads)
+        q, k, v = (z.view(shape).transpose(1, 2) for z in (q, k, v))
+        cos, sin = self.cos[:t].to(q.dtype), self.sin[:t].to(q.dtype)
+        q = q * cos + _rotate_half(q) * sin
+        k = k * cos + _rotate_half(k) * sin
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        y = y.transpose(1, 2).reshape(b, t, d)
+        x = x + self.drop(self.proj(y))
+        return x + self.drop(self.out(F.gelu(self.fc(self.ln2(x)))))
+
+
+class RopeTrunk(nn.Module):
+    """Same interface as cml.Trunk with rotary positions."""
+
+    def __init__(self, vocab: int, d: int, layers: int, heads: int, seq: int, p: float):
+        super().__init__()
+        self.seq = seq
+        self.tok = nn.Embedding(vocab, d)
+        self.blocks = nn.ModuleList(RopeBlock(d, heads, seq, p) for _ in range(layers))
+        self.ln = nn.LayerNorm(d)
+        nn.init.normal_(self.tok.weight, std=0.02)
+
+    def hidden(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.tok(x)
+        for block in self.blocks:
+            h = block(h)
+        return self.ln(h)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return F.linear(self.hidden(x), self.tok.weight)
+
+
 class DropBlock(nn.Module):
     """Standard pre-LN block with residual dropout."""
 
@@ -332,6 +391,7 @@ def run(
     factor: bool = False,
     modern: bool = False,
     dropout: float = 0.0,
+    rope: bool = False,
 ) -> int:
     torch.manual_seed(seed)
     units = tuple(e.data for e in cml.read_pack(pack_path))
@@ -346,6 +406,8 @@ def run(
     wins = cml.windows(tr_ids, seq)
     if factor:
         model = FactorLM(vocab, nspans, d, layers, heads, seq, modern, dropout)
+    elif rope:
+        model = RopeTrunk(vocab, d, layers, heads, seq, dropout)
     elif modern:
         model = ModernTrunk(vocab, d, layers, heads, seq)
     elif dropout > 0:
@@ -357,6 +419,7 @@ def run(
     win = "factor" if factor else "flat"
     win += "+modern" if modern else ""
     win += f"+drop{dropout:g}" if dropout > 0 else ""
+    win += "+rope" if rope else ""
     print(
         f"struct-lm: {label}, {win} head, {len(tr_ids):,} train / "
         f"{len(te_ids):,} test tokens, vocab {vocab}",
@@ -392,6 +455,7 @@ def run(
             "factor": factor,
             "modern": modern,
             "dropout": dropout,
+            "rope": rope,
             "prompt": prompt.decode("utf-8", "replace"),
             "seed": seed,
         }
@@ -445,6 +509,7 @@ def run(
             "factor": factor,
             "modern": modern,
             "dropout": dropout,
+            "rope": rope,
             "params": sum(p.numel() for p in model.parameters()),
             "train_tokens": len(tr_ids),
             "test_tokens": len(te_ids),

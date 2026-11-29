@@ -75,17 +75,23 @@ so generation decodes to text. Same data, steps, and params:
 | pack-1024, d256×6, 10k | 5.13M | 1.2428 | 165 |
 | pack-1024, d384×8, 10k | 14.8M | 1.1508 | 295 |
 | pack-1024, d384×8, 20k + drop 0.1 | 14.8M | 1.0860 | 619 |
+| pack-1024, d384×8, 20k + drop + **RoPE** | 14.8M | **1.0550** | 828 |
 | pack-1024, d512×10, 10k | 32.3M | 1.1109 | 519 |
-| **pack-1024, d512×10, 20k + drop 0.1** | **32.3M** | **1.0460** | **1,084** |
+| pack-1024, d512×10, 20k + drop 0.1 | 32.3M | 1.0460 | 1,084 |
+| **pack-1024, d512×10, 20k + drop + RoPE** | **32.2M** | **1.0411** | **1,253** |
 | pack-1024, d640×12, 10k | 60.0M | 1.1058 | 1,010 |
 
 The pack vocabulary beats the byte control at equal steps. **Capacity plus
 regularization** is the recipe: d512 with 20k steps and dropout 0.1 reaches
 1.0460. Width alone is not: d640/10k (1.1058) is worse than d512/20k+drop
 at 2× the params. Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop
-1.0860. Factor and modern heads are ~1–2% worse but ~40% faster. Samples
-and caveats: `reports/STRUCT-LM.md`. Best artifact:
-`runs/struct-lm-pack-1024-d512-48m-drop20k/`.
+1.0860. **RoPE beats learned positions** at the same recipe: d384 1.0860 →
+1.0550 (−2.9%), and d512 1.0460 → **1.0411** (−0.5%). Under **matched
+epochs** the pack vocabulary is +1.5% over a byte
+control (pack 1.2428 / 3.3 epochs vs byte 1.2619 / 3.4 epochs), not the
+5–7% seen at equal steps. Factor and modern heads are ~1–2% worse but ~40%
+faster. Samples and caveats: `reports/STRUCT-LM.md`. Best artifact:
+`runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
 
 ## 1. Shipped — do not regress
 
@@ -184,9 +190,10 @@ and caveats: `reports/STRUCT-LM.md`. Best artifact:
      opt-in for callers that need line recall.
 6. **T3h — generative stream. Recipe found; bitstream next.**
    - `cml struct-lm` trains and samples end-to-end. Best:
-     d512×10, 48 MB, 20k steps, dropout 0.1 → **1.0460**.
+     d512×10, 48 MB, 20k, dropout 0.1 + RoPE → **1.0411**.
    - Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop 1.0860.
-     Width alone loses: d640/10k 1.1058.
+     RoPE adds −2.9% at d384, −0.5% at d512. Width alone loses:
+     d640/10k 1.1058.
    - Artifacts: `runs/struct-lm-<tag>/` (model, config, sample).
    - Remaining: arithmetic encode/decode, the epoch-matched byte control,
      and a d640+drop 20k check.
@@ -279,8 +286,8 @@ uv run cml literal-lm --events-only --event-context --curve \
 uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
   --d 256 --layers 6 --heads 8 --steps 10000 --tag=pack-256
 uv run cml struct-lm --pack runs/a02-1024/artifacts/pack.bin \
-  --d 512 --layers 10 --heads 8 --steps 20000 --dropout 0.1 \
-  --train-bytes 48000000 --tag=pack-1024-d512-48m-drop20k
+  --d 512 --layers 10 --heads 8 --steps 20000 --dropout 0.1 --rope \
+  --train-bytes 48000000 --tag=pack-1024-d512-48m-rope-drop20k
 uv run cml struct-lm --byte-only --d 256 --layers 6 --heads 8 \
   --steps 10000 --tag=bytes
 uv run cml repo-delta --repo R --sample 100 --seed 0

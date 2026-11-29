@@ -8882,6 +8882,7 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("--factor", action="store_true")
     sl.add_argument("--modern", action="store_true")
     sl.add_argument("--dropout", type=float, default=0.0)
+    sl.add_argument("--rope", action="store_true")
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -9358,6 +9359,7 @@ def main(argv: list[str] | None = None) -> int:
             a.factor,
             a.modern,
             a.dropout,
+            a.rope,
         )
     if a.cmd == "tpack":
         import tpack
