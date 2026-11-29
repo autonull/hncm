@@ -6,8 +6,7 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `97 passed`; the T3h code commit is the head of this change (parent
-  `b3b1578`).
+- `98 passed`; T3h is `d8fd163`, T3i is `94d5235` (parent `b3b1578`).
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `cml/reports/CMLZ.md` (the bitstream result),
   `STRUCT-LM.md`, `EXACT-LINES.md`, `PACK-SELECT.md`,
@@ -30,8 +29,13 @@ event-only resource path. `TODO9.md` is the research record.
   Both lose to the frozen trunk 0.9739 and to the struct stream ~1.05.
   Even a free parse gives only 0.9675.  `literal-lm` is now the ablation;
   `struct-lm` is the compression product.  See `CMLZ.md` §T3i.
-- **Next task: T3h2 — recipe checks.** d640×12+drop+RoPE+20k, then the
-  dropout bracket at d384 (0.05/0.15).  See §3.8 and §4.
+- **T3h2 closed by budget.** The d384 dropout bracket is 1.0847 / 1.0860
+  / 1.0949 (0.05 / 0.10 / 0.15): a tie and a loss.  d640×12 was killed
+  at 11 min.  Cost ≈2,000 s, best number unchanged.  No more 20k runs.
+- **Next task: T4 — zero-GPU consolidation.** Build the existing-artifact
+  frontier, close stale claims, and ship the zero-training products.  New
+  compute is capped by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15
+  min by exception, 20k/48 MB/32M+ banned.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -123,6 +127,17 @@ events full-test components are event 0.1290 + literal 0.7850 + **gap
 0.4355** = 1.3495, table 0.0306, charged **1.3801**.  The 64 KiB slice is
 harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 
+### Dropout bracket (d384×8, 48 MB, 20k, one seed)
+
+| dropout | val bits/B | seconds |
+|---:|---:|---:|
+| 0.05 | 1.0847 | 704 |
+| **0.10** | **1.0860** | 619 |
+| 0.15 | 1.0949 | 626 |
+
+0.05 and 0.10 are a tie (Δ0.0013, below seed noise); 0.15 is worse
+(+0.0089).  The bracket cost **1,330 s** and found no win.  0.10 stays.
+
 ### Components screened
 
 | variant | flag | verdict |
@@ -130,6 +145,7 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 | factorized span-vs-byte head | `--factor` | −1.2% quality, ~40% faster |
 | RMSNorm + SwiGLU | `--modern` | −1.0% quality, ~40% faster |
 | residual dropout | `--dropout p` | **+5.8%**, unlocks 20k steps |
+| dropout bracket | `--dropout 0.05/0.15` | tie / worse; 0.10 stays |
 | rotary positions | `--rope` | **+2.9%** at d384, +0.5% at d512 |
 | seq 512 at half updates | `--seq 512` | −3.2%, confounded |
 
@@ -152,6 +168,32 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
    256 spans (0.2077 at 128), so the real charged stream is **1.3801**, not
    0.9446. This is a finding, not a fix: the old number is a lower bound.
    Do not quote 0.9446 as a codec.
+
+## 0e. Resource budget — the new constraint
+
+The last recipe checks cost **≈2,000 s** of GPU time and did not move the
+best number (1.0411); the d384 dropout bracket moved by **0.0013**, below
+seed noise.  The compression claim is retired, the product bitstream is
+done, and the remaining training branches are flat.  Treat compute as the
+scarce resource.
+
+| tier | budget | allowed | default |
+|---|---|---|---|
+| **T0** | CPU only | evaluate existing artifacts, reports, codecs, products | **yes** |
+| **T1** | ≤ 2 min GPU | inference, 4 KiB codec proof, one forward check | on request |
+| **T2** | ≤ 15 min GPU | one small training run with a pre-registered stop rule | exception only |
+| banned | — | 20k-step runs, 48 MB base training, 32M+ models, sweeps | no |
+
+Every future experiment must state: the hypothesis, the one changed
+variable, the stop rule, and the expected information gain.  If the
+expected gain is below seed noise (≈0.005 bits/B), do not run it.  If the
+answer already exists in `runs/` or `reports/`, read it instead.
+
+**Strategic consequence.**  The neural branch is frozen as a research
+artifact.  The product is the zero-training surface: the frozen `-q2048`
+trunk (0.974), repo memory/delta, exact fill-copy, tpack, patch guard,
+MCP, and the `struct-lm` bitstream for existing artifacts.  No new base
+training and no new 20k-step run until a product gate pays for it.
 
 ## 1. Shipped — do not regress
 
@@ -235,14 +277,23 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
      order-0 gap coder gives 1.1752. The 0.9446 quote is dead.
    - `struct-lm` is the compression product; `literal-lm` is the ablation
      that prices the event state.
-8. **T3h2 — recipe checks. NEXT.**
-   - d640×12 + drop + RoPE + 20k (expected small gain, ~2× cost).
-   - One dropout sweep (0.05 / 0.15) at d384 to bracket 0.1.
-   - Do not run a grid; stop when a branch flattens.
-9. **T3c — factorized event output.** Only if a future gate needs event
-   headroom; the factorized head lost 1.2% in generative mode.
-10. **PG1/RD1b** — patch-guard breadth and cross-project install. Product
-    hardening, not the blocker.
+8. **T3h2 — recipe checks.** Done/closed by budget.
+   - Dropout bracket: 0.05/0.10 tie, 0.15 worse. 0.10 stays.
+   - d640×12 + drop + RoPE + 20k: **cancelled**, killed at 11 min. The
+     existing d640/10k row already loses to d512/20k+drop at 2× params.
+   - Cost ≈2,000 s for no best-number move. No more 20k-step runs.
+9. **T4 — zero-GPU consolidation. NEXT.**
+   - Build the compute-vs-bpb frontier from `runs/`; no new training.
+   - Build the exactness-vs-size frontier of `cml tpack` on a held-out
+     repo (CPU).  This is the remaining real lever for exact lines.
+   - Pick the smallest artifact that clears each product gate.
+   - Close the resource budget (§0e) and the retired claims in every
+     report that still quotes 0.9446 or a 20k-only recipe.
+10. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
+    patch-guard breadth, cross-project install, MCP. These are the
+    zero-training products; they do not consume GPU.
+11. **T3c — factorized event output.** Closed; the factorized head lost
+    1.2% in generative mode. Reopen only with a paid product gate.
 
 ## 4. Queue
 
@@ -250,11 +301,12 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 |---|---|---|---|---|
 | ~~T3h~~ | arithmetic bitstream both modes | `cml codec encode/decode` | struct PASS; events digest PASS | done |
 | ~~T3i~~ | retire or fund the parse channel | `CMLZ.md` gap table | **retired; floor 1.0880** | done |
-| **T3h2a** | d640+drop+RoPE+20k | `struct-lm --d 640 --layers 12 --steps 20000 --dropout 0.1 --rope` | < 1.0411 | 1 h |
-| **T3h2b** | dropout bracket | `--dropout 0.05/0.15` at d384 | beats 0.1 | 40 min |
-| **T3c** | factorized event head | `--factor` on the best recipe | beats flat | 20 min |
-| **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
-| **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | 1 day |
+| ~~T3h2a~~ | d640+drop+RoPE+20k | `struct-lm --d 640 ...` | **cancelled; killed at 11 min** | 0 |
+| ~~T3h2b~~ | dropout bracket | `--dropout 0.05/0.15` at d384 | **tie/worse; 0.10 stays** | done |
+| **T4** | zero-GPU frontier | read `runs/`, `reports/` | smallest artifact per gate | CPU |
+| **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
+| ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
+| **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | CPU |
 
 ## 5. What not to do
 
@@ -264,6 +316,10 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 - No 20k+ run without dropout; it overfits (d384/32 MB 20k → 1.2353).
 - No 48 MB mixed-vocab run; it OOMs at batch 32.
 - No new base training; the frozen trunk is the byte fallback.
+- No 20k-step run, 48 MB training run, or 32M+ model without a paid
+  product gate (§0e).  The neural branch is frozen.
+- No experiment whose expected gain is below seed noise (≈0.005 bits/B);
+  read the existing run instead.
 - No claim without an exact round-trip, a digest, or the table charged.
 - No compression claim without the parse channel charged (§0d.6).
 - No parse-model search below the conditional-entropy floor; 1.0880 is the
