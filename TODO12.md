@@ -6,7 +6,7 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `101 passed`; the copy-or-generate accuracy test is the head of this
+- `102 passed`; the repo-grounded copy accuracy test is the head of this
   change.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `cml/reports/LEDGER.md` (charged product ledger),
@@ -54,6 +54,12 @@ event-only resource path. `TODO9.md` is the research record.
   - The base trunk generates; the memory copies exact spans; the copy is
     verified; the fallback is the trunk.  This is the capability, not a
     bpb claim.
+  - **T6: the repo memory is the stronger source.** A 90 MB pack from
+    five git histories (1,823 versions) covers **99.3%** of the held-out
+    `fastapi/routing.py` when its earlier versions stay in the pack, and
+    **87.1%** when its whole history is removed; precision is 1.000 in
+    both.  Combined exactness is **0.997 / 0.942** vs the trunk 0.819.
+    Both rows beat the 2 MB pack 0.784.  See `COPY-REPO.md`.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -61,10 +67,16 @@ event-only resource path. `TODO9.md` is the research record.
 - **CMLP speed-size:** pack 256 is 1,187 B / 2.318 bpb / 8.0 s / 4.9M;
   pack 1,024 is 1,099 B / 2.146 bpb / 13.0 s / 32.2M.  The 1,024 is the
   ratio default; the 256 is the fast arm.
+- **T6 done: repo-grounded copy.** The 90 MB repo memory is the stronger
+  copy source: 0.993 coverage on a held-out version, 0.871 across files,
+  both at 100% precision.  `cml copy-lm --accuracy --pack-history ...
+  --holdout ...`; see `COPY-REPO.md`.  The product is the repo-grounded
+  copy-or-generate LM; the repo memory/MCP is the source.
 - **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
   CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
   compute is capped by §0e: T0 CPU default, T1 ≤2 min inference on
-  request, T2 ≤5 min inference by exception, no training runs.
+  request, T2 ≤5 min inference by exception, no training runs.  After
+  that, T7 (the learned gate) needs a paid budget.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -293,6 +305,7 @@ model problem, not another compression sweep.
 | log-delta | `cml logdelta` | 27.3x raw; gzip wins the fair baseline | `LOG-DELTA-REAL.md` |
 | pack-doctor | `cml pack fit` | 1,024 → 498 paying spans, mean 12.9 B | `PACK-FIT.md` |
 | verified copy | `cml copy-lm --verify-topk` | 38.6% at 100% exact, **1.56x** | `test_copylm.py` |
+| repo-grounded copy | `cml copy-lm --accuracy --pack-history ...` | 0.993 version / 0.871 cross, 100% exact | `test_copylm.py` |
 | template codec | `cml fill-copy` | exact; 0.122 B/B at 0.968 literals | `test_fillcopy.py` |
 | Template Pack | `cml tpack` | 2,990 templates, 7,318 fills, 844 KB | `test_tpack.py` |
 | pack MCP + diff | `cml tpack --diff`; `cml mcp --pack` | exact diff; `template://` + `pack_search` | `test_tpack.py`, `test_mcp.py` |
@@ -337,6 +350,12 @@ model problem, not another compression sweep.
   100% precision; the trunk's 77.8% top-1 becomes **90.9%** exact/byte,
   removing **58.9%** of its errors.  The copy is exact; the fallback is
   the trunk.  See §0g and `COPY-ACCURACY.md`.
+- **The repo memory is the stronger copy source.**  A 90 MB pack of five
+  git histories lifts coverage to **99.3%** on a held-out version and
+  **87.1%** across files, at 100% precision; combined exactness is
+  **0.997 / 0.942** vs the trunk 0.819.  The large pack uses a sorted
+  rolling-hash index with verified candidates; a hash miss only lowers
+  coverage.  See `COPY-REPO.md`.
 - The compression/bpb track is a side note: its claims are a lower bound
   or a product cost, not a model capability.
 
@@ -396,15 +415,18 @@ model problem, not another compression sweep.
     CMLP fast arm, patch-guard breadth, cross-project install, MCP.
 14. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.
-15. **T6 — repo-grounded copy. NEXT, ≤2 min inference.**
-    - Use the 90 MB repo memory as the pack; one held-out code file.
-    - Measure copy coverage and exactness vs the 2 MB pack (0.784).
-    - If it improves, the product is the **repo-grounded copy-or-generate
-      LM**; the repo memory/MCP is the source.
+15. **T6 — repo-grounded copy. DONE, ≤2 min inference.**
+    - Used the 90 MB repo memory as the pack; held out
+      `fastapi/routing.py` at HEAD (278 KB).
+    - Coverage **0.993** with the file's earlier versions in the pack and
+      **0.871** with its whole history removed; precision 1.000;
+      combined exactness **0.997 / 0.942** vs the 2 MB pack 0.784.
+    - The product is the **repo-grounded copy-or-generate LM**; the repo
+      memory/MCP is the source.  See `COPY-REPO.md`.
 16. **T7 — learned gate.** Only after T6: the zero-training copy covers
-    78.4% but has no cost model. A learned gate must choose when/where to
-    copy without losing exactness. This needs a small head, so it needs a
-    paid budget, not the current inference cap.
+    87.1-99.3% but has no cost model. A learned gate must choose
+    when/where to copy without losing exactness. This needs a small head,
+    so it needs a paid budget, not the current inference cap.
 
 ## 4. Queue
 
@@ -418,7 +440,7 @@ model problem, not another compression sweep.
 | ~~T1a~~ | trunk context/domain | 16 KiB, chunks 256-2048 | code-only; 2,048 best | done |
 | ~~T1b~~ | CMLP portfolio | `cml cmlp encode/decode` | exact; code wins gzip | done |
 | ~~T4b~~ | template break-even | `tpack` above/below 178 MB | **no local corpus pays** | done |
-| **T6** | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | coverage > 0.784, exact | ≤2 min GPU |
+| ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | **0.993 / 0.871; exact** | done |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | **T7** | learned copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid budget |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
@@ -506,6 +528,12 @@ uv run cml memory-probe --pack runs/a02-1024/artifacts/pack.bin \
   --bytes 756752 --copy-bpb 0.974
 uv run cml repo-delta --repo R --sample 100 --seed 0
 uv run cml patch --base B --diff D --expect E
+
+# --- repo-grounded copy: 90 MB memory, one held-out code file ---
+R=/home/me/.cache/hncm/edit/repos
+uv run cml copy-lm --accuracy \
+  --pack-history "$R/tiangolo__fastapi.git:fastapi/routing.py;$R/tiangolo__fastapi.git:fastapi/dependencies/utils.py;$R/psf__requests.git:requests/models.py;$R/pytest-dev__pytest.git:src/_pytest/fixtures.py;$R/pytest-dev__pytest.git:src/_pytest/python.py" \
+  --holdout "$R/tiangolo__fastapi.git:fastapi/routing.py" --holdout-mode both
 ```
 
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
@@ -521,6 +549,7 @@ round-trip measurement.
 - `cml/reports/EXACT-LINES.md`: exact-line mode and its cost.
 - `cml/reports/PACK-SELECT.md`: file-level pack selection.
 - `cml/reports/LITERAL-LMconfirm-p256.md`: compression confirmation.
+- `cml/reports/COPY-REPO.md`: repo-grounded copy coverage and exactness.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.

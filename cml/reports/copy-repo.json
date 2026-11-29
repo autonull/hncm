@@ -1,0 +1,39 @@
+{
+ "run": "codec-byte-model-code-756752-d448-l8-q2048",
+ "window": 2048,
+ "holdout": "/home/me/.cache/hncm/edit/repos/tiangolo__fastapi.git:fastapi/routing.py",
+ "rows": [
+  {
+   "mode": "version",
+   "bytes": 276480,
+   "copied": 274542,
+   "copies": 7940,
+   "pack_bytes": 89846691,
+   "coverage": 0.9929904513888889,
+   "span": 34.57707808564232,
+   "precision": 1.0,
+   "copy_top1": 0.8207123135986479,
+   "fallback_top1": 0.6047471620227038,
+   "trunk_exact": 0.8191984953703704,
+   "combined_exact": 0.9972294560185185,
+   "benefit": 0.17803096064814816,
+   "recovery": 0.9846763223173562
+  },
+  {
+   "mode": "cross",
+   "bytes": 276480,
+   "copied": 240901,
+   "copies": 15704,
+   "pack_bytes": 71008255,
+   "coverage": 0.871314380787037,
+   "span": 15.340104431991849,
+   "precision": 1.0,
+   "copy_top1": 0.8586473281555493,
+   "fallback_top1": 0.5520953371370753,
+   "trunk_exact": 0.8191984953703704,
+   "combined_exact": 0.9423611111111111,
+   "benefit": 0.12316261574074072,
+   "recovery": 0.6812034888373208
+  }
+ ]
+}

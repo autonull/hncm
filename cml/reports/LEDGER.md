@@ -11,12 +11,16 @@ The product is a **language model with exact memory**, not a compressor.
 | memory | held-out | copy coverage | precision | trunk exact | combined | benefit | recovery |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 2 MB pack | 100 KB | **0.784** | **1.000** | 0.778 | **0.909** | **+0.131** | **0.589** |
+| repo memory (version) | 278 KB | **0.993** | **1.000** | 0.819 | **0.997** | **+0.178** | **0.985** |
+| repo memory (cross-file) | 278 KB | **0.871** | **1.000** | 0.819 | **0.942** | **+0.123** | **0.681** |
 
 The zero-training copy covers 78.4% of held-out bytes exactly and removes
 58.9% of the trunk's next-byte errors.  The trunk already gets 83.3% of
-the copied bytes right; the gain is the 16.7% it would miss.  The copy
-has no cost model, so the remaining model problem is the gate.  See
-`COPY-ACCURACY.md` and `TODO12.md` §0g.
+the copied bytes right; the gain is the 16.7% it would miss.  A 90 MB repo
+memory lifts coverage to **99.3%** when the held-out file's earlier
+versions stay in the pack, and **87.1%** when its whole history is removed.
+The copy has no cost model, so the remaining model problem is the gate.
+See `COPY-ACCURACY.md`, `COPY-REPO.md`, and `TODO12.md` §0g.
 
 ## Real wins
 

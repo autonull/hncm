@@ -70,6 +70,18 @@ def test_pack_oracle_copies_a_fixed_pack() -> None:
     assert m["speedup"] > 1.0
 
 
+def test_pack_index_finds_verified_sources() -> None:
+    pack = b"zzzzabcdefgh" * 30
+    idx = copylm.PackIndex(pack, 8, 4)
+    w = b"qqabcdefgh"
+    wh = idx.window_hashes(w)
+    assert idx.best(w, 2, wh, 8) == 8
+    miss = b"qqZZZZZZZZ"
+    assert idx.best(miss, 2, idx.window_hashes(miss), 8) == 0
+    near = b"qqabcdefgx"
+    assert idx.best(near, 2, idx.window_hashes(near), 8) < 8
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="copy accuracy uses cuda")
 def test_copy_or_generate_accuracy_is_exact() -> None:
     model = cml.Trunk(256, 16, 1, 4, 32).cuda()

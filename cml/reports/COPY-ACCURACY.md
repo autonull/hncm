@@ -1,7 +1,7 @@
 # Copy-or-generate LM: exact next-byte accuracy
 
 - trunk `codec-byte-model-code-756752-d448-l8-q2048`; 2048 B window; 100,000 B held-out
-- memory pack 2,000,000 B; longest prior match: min 8 B, cap 64 B, depth 8; no head, no training
+- memory pack 2,000,000 B; longest prior match: min 8 B, cap 64 B, depth 16; no head, no training
 
 | coverage | precision | mean span | copy top1 | fallback top1 | trunk exact | combined | benefit | recovery |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
