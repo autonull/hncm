@@ -85,12 +85,13 @@ raw bytes -> greedy parse against the installed 512-unit pack
    - Gate: copy fraction > 0.617 and B/decision <= 1.733; else keep 512.
    - Not a sweep.
 3. **T13 — repo holdout. NEXT after T12.**
-   - Apply the 512 pack + arithmetic codec to the repo split; measure
-     copy fraction and B/decision on held-out files.
-   - Gate: copy fraction >= 0.60 at B/decision <= 2.0; compare to the
-     complete policy (0.655 / 2.63) on the same split.
-   - If it passes, the 512 pack is the product; if not, the complete
-     policy remains.
+   - Fit a 512-unit pack on the repo train with the 512 recipe (8k
+     steps, ~4.5 min GPU); parse the held-out files with that pack.
+   - Measure copy fraction and B/decision; compare to the complete
+     policy (0.655 / 2.63) on the same split.
+   - Gate: copy fraction >= 0.60 at B/decision <= 2.0.
+   - Do not install the code-corpus pack on the repo; RD1b shows that
+     cross-project install misses.  Fit the repo pack.
 4. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
    coverage at 100% precision and 1.56x.  It cuts checks; it does not
    move the copy fraction.  Run only after T13.
@@ -140,7 +141,25 @@ PY
 - **No claim that the top-4 mode is the codec.**  It is a diagnostic;
   the arithmetic codec copies every span.
 
-## 7. Artifacts
+## 7. Success criteria
+
+| milestone | screen | confidence | if it fails |
+|---|---|---|---|
+| T12 ship 512 | exact round-trip; 0.617 copy; 1.733 B/decision | high | codec wiring bug |
+| T13 repo 512 | >=0.60 copy at <=2.0 on the repo holdout | medium | complete policy stays |
+| T12b 1,024 | copy >0.617 at <=1.733 | low-medium | keep 512 |
+| north star | 0.75+ copy at <=2.0 | low-medium | needs a 2,048 pack + selector |
+
+- **Minimum success**: an exact pointer codec that matches the complete
+  policy's copy (0.655) at <=2.0 B/decision.  The 512 codec is at
+  0.617/1.733 on the code corpus; one step away.
+- **Strong success**: 0.70+ copy at <=2.0 on the repo holdout.
+- The hard ceiling is the pack's parse coverage, not the top-4 recall
+  (0.710 byte at 512).  The 1,024/2,048 packs are the capacity lever.
+- The numbers are one seed, one run.  A product claim needs a second
+  seed for T13 and a fixed holdout.
+
+## 8. Artifacts
 
 - `reports/POINTER-TOPK.md`: 256 pack, 0.722 top-4 byte.
 - `reports/POINTER-TOPK-a512-s8000.md`: 512 pack, 0.617 coverage,
