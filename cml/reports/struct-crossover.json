@@ -1,0 +1,29 @@
+{
+ "4096": {
+  "struct_bytes": 1117,
+  "struct_bpb": 2.181640625,
+  "gzip_bytes": 1508,
+  "gzip_bpb": 2.9453125,
+  "seconds": 13.3615083694458,
+  "winner": "struct",
+  "tokens": 2348
+ },
+ "8192": {
+  "struct_bytes": 1834,
+  "struct_bpb": 1.791015625,
+  "gzip_bytes": 2745,
+  "gzip_bpb": 2.6806640625,
+  "seconds": 25.286049127578735,
+  "winner": "struct",
+  "tokens": 4679
+ },
+ "16384": {
+  "struct_bytes": 3275,
+  "struct_bpb": 1.59912109375,
+  "gzip_bytes": 4582,
+  "gzip_bpb": 2.2373046875,
+  "seconds": 51.567296743392944,
+  "winner": "struct",
+  "tokens": 9396
+ }
+}

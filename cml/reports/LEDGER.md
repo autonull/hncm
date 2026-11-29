@@ -13,10 +13,36 @@ branch was frozen by the resource budget (`TODO12.md` §0e).
 | frozen trunk `-q2048` | none | **0.974 bpb** | 1.265 byte control | no |
 | fast pack + 4.86M trunk | 11,333 B | **0.804 bpb**, 3.19x faster | 1.265 trunk | no |
 | copy-lm | pack | **1.56x** bytes/step | — | 100% |
+| **CMLP portfolio** | model installed | **min(struct, gzip) + 10 B** | gzip | digest / zlib |
 
 The repo memory and delta are the only large, exact wins.  The trunk is
 the best ratio.  The fast pack is a **speed** mode: 0.804 beats the 4.86M
-control 1.265, but loses to the 78 MB trunk 0.974.
+control 1.265, but loses to the 78 MB trunk 0.974.  CMLP is the general
+product: code -> struct, off-domain -> gzip, chosen by actual size.
+
+### Trunk domain (16 KiB, 2,048-byte chunks)
+
+| corpus | bpb |
+|---|---:|
+| code | **1.238** |
+| shakespeare | 3.224 |
+| json | 2.835 |
+| toml | 2.809 |
+| log | 2.536 |
+
+The trunk is a **code** model.  Do not quote 0.974 as a general codec.
+Chunk 2,048 is best; 1,024 costs +0.06, 512 +0.16, 256 +0.30.  There is
+no cheap random-access win.
+
+### Struct vs gzip
+
+| code slice | struct stream | gzip | winner |
+|---:|---:|---:|---|
+| 4 KiB | **1,109 B / 2.166 bpb** | 1,508 / 2.945 | struct |
+| 16 KiB | **3,275 B / 1.599 bpb** | 4,582 / 2.237 | struct |
+
+CMLP stores the smaller and adds 10 B.  On 4 KiB prose it stores gzip
+(1,967 B / 3.842 bpb).  The struct arm is exact; see `CMLP.md`.
 
 ## Exactness / research, not ratio
 
@@ -40,6 +66,7 @@ is 10.6 bpb.  It pays only on repos above ~178 MB.
 | event compression 0.9446 | omits the parse channel; real 1.3801 |
 | pack probe 0.804 as a codec | free span ids; real 1.316 with parse |
 | logdelta vs gzip | gzip is 2.6x/3.1x smaller on real logs |
+| adaptive ByteArm vs gzip | 2.522 vs **1.671** on 756 KB code; gzip wins |
 | template install 1.116 | table uncharged; break-even 178 MB |
 | 1.004 north star | parse floor 1.088 > 1.004 |
 

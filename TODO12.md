@@ -6,7 +6,8 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `98 passed`; T3h is `d8fd163`, T3i is `94d5235` (parent `b3b1578`).
+- `100 passed`; T3h `d8fd163`, T3i `94d5235`; CMLP is the head of this
+  change.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `cml/reports/LEDGER.md` (charged product ledger),
   `CMLZ.md` (the bitstream result), `STRUCT-LM.md`, `EXACT-LINES.md`,
@@ -36,10 +37,18 @@ event-only resource path. `TODO9.md` is the research record.
   (8.3x), the frozen trunk (0.974), and the fast pack as a **speed** mode
   (0.804 vs 1.265).  Struct/event/template arms are capabilities; the
   template pack breaks even only at **178 MB**.
-- **Next task: T1a — trunk context and domain.** One ≤2 min inference
-  run: 16 KiB code at chunk sizes 256/512/1024/2048, plus shakespeare
-  and a JSON/log slice.  No training.  New compute is capped by §0e:
-  T0 CPU default, T1 ≤2 min on request, T2 ≤15 min by exception,
+- **T1a done: the trunk is code-only.** 16 KiB: code 1.238, prose 3.224,
+  JSON 2.835, TOML 2.809, log 2.536.  Chunk 2,048 is best (1,024 +0.06;
+  512 +0.16; 256 +0.30).  No cheap random-access win.
+- **T1b done: CMLP portfolio.** `cml cmlp` prices the struct stream and
+  gzip, stores the smaller, adds 10 B.  4 KiB code: **1,109 B vs gzip
+  1,508**; 16 KiB code: **3,275 vs 4,582**; 4 KiB prose: gzip wins.
+  The code arm is exact; see `CMLP.md`.  This is a real zero-training
+  product.
+- **Next task: T4b — template break-even.** CPU only: score `tpack` on a
+  repo above and below 178 MB, charge the 844 KB table.  If no real repo
+  crosses it, keep the template channel exact-only.  New compute is capped
+  by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15 min by exception,
   20k/48 MB/32M+ banned.
 
 Experiment discipline: after every code change, run the smoke in §6 before
@@ -212,6 +221,11 @@ and the rank changes:
 | frozen trunk | none | **0.974 bpb** | 1.265 control |
 | fast pack | 11,333 B | **0.804 bpb**, 3.19x faster | 1.265 control |
 | copy-lm | pack | **1.56x** | — |
+| **CMLP** | installed | **min(struct, gzip) + 10 B** | gzip |
+
+Trunk domain (16 KiB): code **1.238**, shakespeare 3.224, JSON 2.835,
+TOML 2.809, log 2.536.  It is a code model.  CMLP stores struct for
+code (4 KiB **1,109 B vs gzip 1,508**) and gzip off-domain.
 
 | exactness / research | charged size | note |
 |---|---:|---|
@@ -297,7 +311,8 @@ ratio mode.
 5. **T3h-gen — generative LM.** Done: 1.0411 bits/byte at d512+drop+RoPE.
 6. **T3h — arithmetic bitstream.** Done; `CMLZ.md`, `test_cmlz.py`.
    - Struct: digest PASS, 1.2217 payload on 64 KiB vs 1.2157 model;
-     full-test payload ~1.047. This is the product bitstream.
+     full-test payload ~1.047. This is the exact structural bitstream;
+     the trunk is the compression product (`LEDGER.md`).
    - Events: digest PASS, but 1.5297 on 64 KiB and 1.3801 charged on the
      full test. Size gate MISS; the parse channel is the missing term.
    - Invariant: the encoder steps with the same prefix the decoder sees. A
@@ -319,18 +334,20 @@ ratio mode.
    - Template break-even is **178 MB**; below it, the 844 KB table loses.
    - The compute-vs-bpb frontier is the `runs/struct-lm-*` table; the best
      artifact per gate is d512+drop+RoPE at 32.2M.
-10. **T1a — trunk context and domain. NEXT, ≤2 min GPU.**
-    - One inference run, no training: trunk bpb on a 16 KiB code slice at
-      chunk sizes 256/512/1024/2048.
-    - Same 16 KiB on shakespeare and a JSON/log slice; is 0.974 code-only?
-    - Pass: a cheaper chunk size or a domain claim, with no regression.
-11. **T4b — template break-even, CPU.**
+10. **T1a — trunk context and domain.** Done; see §0f.
+    - Code-only: 1.238 / 3.224 / 2.835 / 2.809 / 2.536 at 16 KiB.
+    - Chunk 2,048 is best; no cheap random-access win.
+11. **T1b — CMLP portfolio.** Done: `CMLP.md`, `test_portfolio.py`.
+    - Stores the smaller of the struct stream and gzip plus 10 B.
+    - Code 4 KiB: 1,109 vs 1,508; 16 KiB: 3,275 vs 4,582.
+    - Prose 4 KiB: gzip wins.  The code arm is exact.
+12. **T4b — template break-even. NEXT, CPU.**
     - Score `tpack` on a repo above and below 178 MB; charge the table.
     - If no real repo crosses 178 MB, keep the template channel opt-in and
       exact-only, not a compression product.
-12. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
+13. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
     patch-guard breadth, cross-project install, MCP.
-13. **T3c — factorized event output.** Closed; the factorized head lost
+14. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.
 
 ## 4. Queue
@@ -342,7 +359,8 @@ ratio mode.
 | ~~T3h2a~~ | d640+drop+RoPE+20k | `struct-lm --d 640 ...` | **cancelled; killed at 11 min** | 0 |
 | ~~T3h2b~~ | dropout bracket | `--dropout 0.05/0.15` at d384 | **tie/worse; 0.10 stays** | done |
 | ~~T4~~ | charged product ledger | `LEDGER.md` | real wins isolated | CPU |
-| **T1a** | trunk context/domain | 16 KiB, chunks 256-2048 | cheaper chunk or domain claim | ≤2 min GPU |
+| ~~T1a~~ | trunk context/domain | 16 KiB, chunks 256-2048 | code-only; 2,048 best | done |
+| ~~T1b~~ | CMLP portfolio | `cml cmlp encode/decode` | exact; code wins gzip | done |
 | **T4b** | template break-even | `tpack` above/below 178 MB | table charged | CPU |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |

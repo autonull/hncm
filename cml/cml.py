@@ -6802,6 +6802,30 @@ def run_cmlz_bound(model: str | None, src: str | None) -> int:
     return 0
 
 
+def run_cmlp_encode(model: str | None, src: str | None, dst: str | None) -> int:
+    if not model or not src or not dst:
+        raise SystemExit("portfolio encode: --model, --in and --out are required")
+    import portfolio
+
+    m = portfolio.encode_file(Path(model), Path(src), Path(dst))
+    print(
+        f"portfolio {m['arm']}: {m['n']:,} B -> {m['stream_bytes']:,} B "
+        f"({m['stream_bpb']:.4f} bpb); struct {m['struct_bytes']:,} B, "
+        f"gzip {m['gzip_bytes']:,} B, {m['seconds']:.1f}s"
+    )
+    return 0
+
+
+def run_cmlp_decode(src: str | None, dst: str | None) -> int:
+    if not src or not dst:
+        raise SystemExit("portfolio decode: --in and --out are required")
+    import portfolio
+
+    m = portfolio.decode_file(Path(src), Path(dst))
+    print(f"portfolio {m['mode']}: {m['n']:,} B verified")
+    return 0
+
+
 def run_cmlz_decode(src: str | None, dst: str | None) -> int:
     if not src or not dst:
         raise SystemExit("codec decode: --in and --out are required")
@@ -8796,6 +8820,11 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--d", type=int, default=256)
     co.add_argument("--layers", type=int, default=6)
     co.add_argument("--scale-cap", type=int, default=0)
+    pf = sub.add_parser("cmlp")
+    pf.add_argument("action", choices=("encode", "decode"))
+    pf.add_argument("--model", default=None)
+    pf.add_argument("--in", dest="inp", default=None)
+    pf.add_argument("--out", default=None)
     cd = sub.add_parser("coder")
     cd.add_argument("--test", action="store_true")
     sub.add_parser("recorded")
@@ -9260,6 +9289,10 @@ def main(argv: list[str] | None = None) -> int:
         return status()
     if a.cmd == "report":
         return report()
+    if a.cmd == "cmlp":
+        if a.action == "encode":
+            return run_cmlp_encode(a.model, a.inp, a.out)
+        return run_cmlp_decode(a.inp, a.out)
     if a.cmd == "codec":
         if a.action == "encode":
             return run_cmlz_encode(

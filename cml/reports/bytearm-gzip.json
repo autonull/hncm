@@ -1,0 +1,50 @@
+{
+ "code756k": {
+  "n": 756752,
+  "bytearm_bpb": 2.522083853098505,
+  "gzip_bpb": 1.6713216483075037,
+  "portfolio_bpb": 1.671850223058545,
+  "arm": "gzip",
+  "bytearm_s": 8.331298112869263
+ },
+ "code16k": {
+  "n": 16384,
+  "bytearm_bpb": 2.8447265625,
+  "gzip_bpb": 2.2373046875,
+  "portfolio_bpb": 2.26171875,
+  "arm": "gzip",
+  "bytearm_s": 0.21396732330322266
+ },
+ "shakespeare": {
+  "n": 16384,
+  "bytearm_bpb": 3.197265625,
+  "gzip_bpb": 3.42626953125,
+  "portfolio_bpb": 3.2216796875,
+  "arm": "bytearm",
+  "bytearm_s": 0.21684026718139648
+ },
+ "json": {
+  "n": 16384,
+  "bytearm_bpb": 3.0830078125,
+  "gzip_bpb": 2.70166015625,
+  "portfolio_bpb": 2.72607421875,
+  "arm": "gzip",
+  "bytearm_s": 0.22633981704711914
+ },
+ "toml": {
+  "n": 16384,
+  "bytearm_bpb": 2.83251953125,
+  "gzip_bpb": 2.3818359375,
+  "portfolio_bpb": 2.40625,
+  "arm": "gzip",
+  "bytearm_s": 0.22032403945922852
+ },
+ "log": {
+  "n": 1166,
+  "bytearm_bpb": 4.246998284734134,
+  "gzip_bpb": 4.04802744425386,
+  "portfolio_bpb": 4.391080617495712,
+  "arm": "gzip",
+  "bytearm_s": 0.023599624633789062
+ }
+}
