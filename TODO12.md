@@ -1,13 +1,16 @@
 # TODO12 — train the structure, not the bytes
 
-Status: 2026-11-29. Supersedes `TODO11.md` as the working plan.
-`TODO11.md` is the record of P2/T2/P1/T1e/RD1, the data-scale runs, and the
-event-only resource path. `TODO9.md` is the research record.
+Status: 2026-11-29. The record; superseded by `TODO13.md` as the working
+plan. This file records T1-T10, the copy LM, the concept codec, and the
+SFT/DPO pilot. `TODO11.md` is the record of P2/T2/P1/T1e/RD1, the
+data-scale runs, and the event-only resource path. `TODO9.md` is the
+research record.
 
 ## 0. Fresh context: start here
 
-- `102 passed`; the repo-grounded copy accuracy test is the head of this
-  change.
+- `108 passed`; this file is the record. Read `TODO13.md` for the
+  working plan and the remaining work.
+- The repo-grounded copy accuracy test is the head of this change.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `cml/reports/LEDGER.md` (charged product ledger),
   `CMLZ.md` (the bitstream result), `STRUCT-LM.md`, `EXACT-LINES.md`,
@@ -113,7 +116,7 @@ event-only resource path. `TODO9.md` is the research record.
   lexicon fills 0.283, memory fills 0.030, literals 0.345; 0.380
   decisions/B; layout coverage 1.000 by construction.  See
   `CONCEPT-POLICY.md`.
-- **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
+- **T5 (remainder) — product hardening, CPU-only.** Repo memory/delta,
   CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
   compute is capped by §0e: T0 CPU default, T1 ≤2 min inference on
   request, T2 ≤5 min inference by exception, no training runs.  After
@@ -488,7 +491,7 @@ model problem, not another compression sweep.
 12. **T4b — template break-even.** Done; no local corpus crosses 178 MB.
     - The 90 MB history makes the 844 KB table 0.075 bpb; gain 0.038.
     - Keep the template channel exact-only, not a compression product.
-13. **T5 — product hardening. NEXT, CPU-only.** Repo memory/delta,
+13. **T5 — product hardening. CPU-only.** Repo memory/delta,
     CMLP fast arm, patch-guard breadth, cross-project install, MCP.
 14. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.

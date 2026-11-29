@@ -1,0 +1,247 @@
+# TODO13 — the concept policy, not the compressor
+
+Status: 2026-11-29. Supersedes `TODO12.md` as the working plan.
+`TODO12.md` is the record of T1-T10, the copy LM, the concept codec, and
+the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
+
+## 0. Fresh context: start here
+
+- `108 passed`; the concept codec and the copy-pointer diagnostic are the
+  head of this change.
+- Run `cd cml && uv run pytest tests` before touching anything.
+- Read, in order: `cml/reports/LEDGER.md`, `CONCEPT-CODEC.md`,
+  `CONCEPT-POLICY.md`, `CONCEPT-UNION.md`, `EVENT-LM.md`,
+  `TEMPLATES.md`, `COMPOSITION.md`, `COPY-LM-JOINT.md`,
+  `COPY-REPO.md`, and `hncm.r4/r6/r7.md` (the original designs).
+- **The north star is exact next-byte prediction with external memory.**
+  The model generates novel bytes; the memory proposes exact spans; every
+  copy is verified; the trunk is the fallback.  The metric is exactness,
+  recall, and bytes/decision, **not bpb**.
+- **The compression work is the substrate, not the objective.**  The parse
+  is the teacher; the MDL charge is the regularizer; the bitstream is the
+  verifier.  Do not optimize bpb as the main goal.
+- **The next task is T9a: a learned fill pointer.**  The memory contains
+  **75.1%** of held-out fills, but SFT selects **12.7%** and a trivial
+  recent-same-kind pointer selects **9.9%**.  Selection is the gap.
+- **DPO is not the first lever.**  Aggressive DPO collapses (0.129 ->
+  0.058); conservative DPO ties (0.117 -> 0.117).  DPO only after the
+  pointer gives a strong SFT policy and hard pairs (both candidates exact).
+
+## 0b. The architecture
+
+Four channels, one policy.
+
+1. **Exact span pack** — arity-0 concepts (repo memory, `a02-256`/`a02-1024`).
+2. **Template pack** — arity-n concepts: exact fixed bytes + typed holes
+   (`templates.py`, `tpack.py`).
+3. **Copy memory** — verified prior spans, local or external, with a
+   learned gate (`copylm.py`).
+4. **Byte trunk** — frozen `-q2048`; codes novel bytes; never retrained.
+
+The complete policy is:
+
+```
+bytes -> template parse -> events (template id + typed fills)
+       -> fixed bytes (free) | fill lexicon (1 decision)
+       | memory pointer (1 pointer) | literal bytes (fallback)
+```
+
+The concept codec realizes that policy exactly.  The event model is the
+learned version of the selection step.  SFT teaches the next event from
+the exact parse; the fill pointer selects the exact prior fill; DPO, if
+used, selects between exact alternatives, never against a wrong byte.
+
+## 0c. Measured results
+
+| artifact | result | note |
+|---|---|---|
+| repo memory, version holdout | **0.993 coverage / 0.997 combined** | `COPY-REPO.md` |
+| repo memory, cross-file | **0.871 / 0.942** | `COPY-REPO.md` |
+| cross-project (flask/httpx) | **0.835-0.892 / 0.925-0.957** | `COPY-REPO-CROSS.md` |
+| concept union | **0.954** vs flat 0.877, **+0.077** | `CONCEPT-UNION.md` |
+| unseen fill combinations | **0.445** of held-out bytes | `CONCEPT-UNION.md` |
+| complete policy | **0.380 decisions/B, 2.63 B/decision** | `CONCEPT-POLICY.md` |
+| concept codec | **0.690 B/B frame, 21.31 B/decision**, exact | `CONCEPT-CODEC.md` |
+| event SFT | **0.127 fill, 0.056 new combinations**, 1.802 bits/B | `EVENT-LM.md` |
+| copy-pointer ceiling | **0.751**; recent pointer **0.099**; SFT **0.127** | `EVENT-LM.md` |
+| DPO aggressive | 0.129 -> **0.058**, 0.062 -> 0.009 | collapse |
+| DPO conservative | 0.117 -> 0.117, 0.041 -> 0.042 | tie |
+
+The concept memory is complementary: it adds 7.7 points of exact bytes
+over the flat copy.  It is representation, not reasoning.  The copy
+pointer is the bridge from representation to selection.
+
+## 1. Shipped — do not regress
+
+| product | command | measured | tests |
+|---|---|---|---|
+| repo-memory | `cml repo` | 80 files, 9.84 MB -> 476 KB = **20.7x** | `test_repo_memory.py` |
+| repo-delta | `cml repo-delta` | 100/100 pairs exact, 8.3x | `REPO-DELTA.md` |
+| patch-guard | `cml patch` | exact apply or hard error | `test_tools.py` |
+| CMLP portfolio | `cml cmlp` | min(struct, gzip) + 10 B | `test_portfolio.py` |
+| copy-lm (repo) | `cml copy-lm --accuracy` | 0.993 / 0.871, 100% exact | `test_copylm.py` |
+| concept union | `cml concept-union` | 0.954, +0.077 | `test_templates.py` |
+| concept policy | `cml concept-policy` | 2.63 B/decision | `test_templates.py` |
+| concept codec | `cml concept-codec` | 0.690 B/B frame, exact, tamper-refusal | `test_tpack.py` |
+| event SFT | `cml event-lm` | 0.127 fill, 0.056 new combos | `test_eventlm.py` |
+| event DPO | `cml event-lm --dpo` | aggressive collapse, conservative tie | `test_eventlm.py` |
+
+## 2. What the research established
+
+- **Exactness is structural, not statistical.**  The pack, templates, and
+  copy pointers realize exact bytes; the trunk codes only novel bytes.
+- **The copy memory generalizes across projects.**  A fastapi/requests/
+  pytest pack covers 0.835-0.892 of flask/httpx files at 100% precision.
+- **The concept channel is complementary.**  It covers +0.077 of bytes the
+  flat copy misses; 0.445 of held-out bytes are known templates with new
+  fills.
+- **The complete zero-training policy is 2.63 B/decision.**  Fixed 0.342,
+  lexicon fills 0.283, memory fills 0.030, literals 0.345.  The literal
+  fills are the SFT target; the memory pointer is small at this scale.
+- **The copy-pointer ceiling is 0.751; selection is the gap.**  The
+  memory holds the fills; SFT (0.127) and a trivial pointer (0.099) do
+  not select them.
+- **DPO cannot create the capability.**  Aggressive DPO collapses the
+  SFT policy; conservative DPO ties.  DPO is a second-stage preference
+  over exact alternatives.
+- **The template table does not pay below 178 MB.**  The codec is an exact
+  product, not a ratio win on small files.
+- **The compression claim is retired.**  The parse channel costs 0.4355
+  bpb; the event codec is 1.3801 charged.  The generative stream is
+  ~1.047 payload.  Neither is the product.
+
+## 3. Plan (ordered)
+
+0. **North star — the complete concept policy.**  Target: exact
+   next-byte/fill selection with the repo memory as the source.  The
+   product metric is exact fill accuracy on held-out
+   `(template, slot, fill)` plus bytes/decision, not bpb.
+1. **T9a — learned fill pointer. NEXT, paid, short.**  A small pointer
+   head over the prior context (new `--pointer` flag); the label is the
+   most recent exact occurrence of the fill bytes; hard negatives are
+   same-kind fills.
+   - Data: the exact parse (`eventlm`), train/test by file, new fill
+     combinations held out by construction.
+   - Head: bilinear score over prior fill positions; top-k verified;
+     fallback to the SFT fill head and the literal path.
+   - Gate: **>=+10 points exact fill accuracy over SFT** (0.127) on the
+     held-out split, **100% verification**, no bpb regression.
+   - Stop: `<+3` points after one head -> record the negative and keep
+     the concept codec as the product.
+   - Cost: one head, <=5 min GPU; one run, one seed, no sweep.
+2. **T9b — DPO after the pointer.**  Only if T9a passes.  Hard pairs:
+   two exact candidates (longer vs shorter span, pointer vs SFT fill,
+   copy vs confident trunk byte).  No "copy vs wrong byte".
+   - Gate: exactness preserved; +bytes/check or +coverage; no collapse.
+   - Cost: one short run; the aggressive schedule is a known failure.
+3. **T5 — product hardening. CPU.**
+   - `concept-codec` MCP: expose fit/encode/decode/score or
+     `concept://` resources; exact or refusal.
+   - **RD1b:** cross-project install `tpack --score --pack a --repo b`;
+     gate >=0.15 bpb, exact.
+   - patch-guard breadth: empty, reordered, malformed, and multi-file
+     diffs refuse or apply exactly.
+   - repo memory/delta: checkpoint and update resume tests.
+4. **T7 — 1-step copy gate.**  The `COPY-LM-JOINT` gate is 0.386
+   coverage at 100% precision and 1.56x.  A DPO gate over hard copy
+   candidates; keep exactness and the bytes/check budget.
+5. **T8/T10 — done.**  The arity-n concept memory and the complete
+   policy budget are recorded; do not rerun.
+6. **RD1b — cross-project install.**  A pack from repo A scored on repo
+   B; gate >=0.15 bpb, exact; CPU.
+
+## 4. Queue
+
+| id | hypothesis | command | pass signal | cost |
+|---|---|---|---|---|
+| **T9a** | learned fill pointer | `cml event-lm --pointer` (new head) | +0.10 exact fill, exact | <=5 min GPU |
+| **T9b** | DPO on exact pairs | `cml event-lm --dpo` (hard pairs, new) | keeps exactness, +coverage | paid, short |
+| **T5** | product hardening | `cml concept-codec/mcp`, `cml patch` | exact or refusal | CPU |
+| **T7** | 1-step copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid |
+| **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | >=0.15 bpb, exact | CPU |
+| ~~T8~~ | arity-n concept memory | `cml concept-union` | 0.954; +0.077 | done |
+| ~~T10~~ | complete policy | `cml concept-policy` | 2.63 B/decision | done |
+| ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` | 0.993 / 0.871 | done |
+| ~~T6b~~ | cross-project copy | flask/httpx held-out | 0.835-0.892 | done |
+| ~~T3i~~ | compression size claim | `CMLZ.md` gap table | retired; floor 1.0880 | done |
+| ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
+
+## 5. What not to do
+
+- **No DPO before the pointer.**  DPO cannot create a selection the SFT
+  policy does not have; aggressive DPO collapses.
+- **No copy-vs-wrong pairs.**  Use hard pairs where both candidates are
+  exact; "copy vs wrong byte" is trivial.
+- **No bpb as the main goal.**  The product is exactness/recall and
+  bytes/decision; bpb is a side metric.
+- **No table claim without the charge.**  The template pack breaks even
+  only at 178 MB; below it, the codec is a capability, not a ratio.
+- **No training without a gate.**  T0 CPU default; T1 <=2 min GPU
+  inference; T2 <=5 min by exception; no 20k/48 MB runs or sweeps.
+- **No representation claim as reasoning.**  The concept union and the
+  codec are representation; the pointer and the reasoning gate are the
+  policy.
+- **No event-only stream and no uncharged parse.**  Literal bytes are
+  context after the trunk; the parse channel is charged.
+- **No batched forward for an autoregressive stream.**  Step with the
+  decoder's prefix or the decode desynchronizes.
+- **Do not rename the factorized heads back to `type`/`span`/`byte`.**
+
+## 6. Commands
+
+```bash
+cd cml
+uv run pytest tests
+
+# --- concept codec: exact, tamper-evident ---
+uv run cml concept-codec fit --repo /home/me/hncm/cml --out /tmp/cml.tpack
+uv run cml concept-codec encode --pack /tmp/cml.tpack \
+  --memory /home/me/hncm/cml --in FILE --out FILE.cmlc
+uv run cml concept-codec decode --pack /tmp/cml.tpack \
+  --memory /home/me/hncm/cml --in FILE.cmlc --out FILE
+uv run cml concept-codec score --pack /tmp/cml.tpack \
+  --memory /home/me/hncm/cml --in FILE
+
+# --- concept memory and policy ---
+uv run cml concept-union --repo /home/me/hncm/cml --every 5
+uv run cml concept-policy --repo /home/me/hncm/cml --every 5
+
+# --- event SFT, pointer, and DPO ---
+uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
+  --steps 300 --batch 32 --seq 128 --d 192 --layers 4 --heads 4
+uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
+  --steps 300 --batch 32 --seq 128 --d 192 --layers 4 --heads 4 \
+  --dpo --dpo-steps 20 --dpo-lr 1e-6 --beta 0.02
+
+# --- repo-grounded copy ---
+R=/home/me/.cache/hncm/edit/repos
+uv run cml copy-lm --accuracy \
+  --pack-history "$R/tiangolo__fastapi.git:fastapi/routing.py;$R/tiangolo__fastapi.git:fastapi/dependencies/utils.py;$R/psf__requests.git:requests/models.py;$R/pytest-dev__pytest.git:src/_pytest/fixtures.py;$R/pytest-dev__pytest.git:src/_pytest/python.py" \
+  --holdout "$R/tiangolo__fastapi.git:fastapi/routing.py" --holdout-mode both
+
+# --- smoke after every code change ---
+uv run cml literal-lm --events-only --event-context \
+  --pack runs/a02-256/artifacts/pack.bin \
+  --d 64 --layers 1 --heads 4 --steps 10 --batch 4 --seq 64 \
+  --train-bytes 200000 --test-bytes 100000 --tag=arch-smoke
+```
+
+Artifacts: `runs/a02-256/`, `runs/a02-1024/`, `runs/struct-arch-p256/`,
+`runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`,
+`runs/codec-byte-model-code-756752-d448-l8-q2048/`.  The concept pack is
+rebuilt from the repo; it is an installable artifact, not a committed run.
+
+## References
+
+- `cml/reports/LEDGER.md`: charged products and the north-star rows.
+- `cml/reports/CONCEPT-CODEC.md`: the exact codec product.
+- `cml/reports/CONCEPT-POLICY.md`: the complete policy budget.
+- `cml/reports/CONCEPT-UNION.md`: arity-0 vs arity-n coverage.
+- `cml/reports/EVENT-LM.md`: SFT, DPO, and the copy-pointer ceiling.
+- `cml/reports/TEMPLATES.md`: template-fill headroom and the T1 gate.
+- `cml/reports/COMPOSITION.md`: typed holes and unseen compositions.
+- `cml/reports/COPY-LM-JOINT.md`: the verified copy gate.
+- `cml/reports/COPY-REPO.md`, `COPY-REPO-CROSS.md`: repo copy coverage.
+- `cml/reports/CMLZ.md`: the bitstream and the parse charge.
+- `TODO12.md`: T1-T10 record; `TODO11.md`: data-scale record.
+- `hncm.r4.md`, `hncm.r6.md`, `hncm.r7.md`: the original concept designs.
