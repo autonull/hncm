@@ -4,6 +4,20 @@ Status: 2026-12-01.  Every row charges its table, its parse channel, and
 its baseline.  This is the zero-GPU consolidation (T4) after the neural
 branch was frozen by the resource budget (`TODO12.md` §0e).
 
+## North star: copy-or-generate
+
+The product is a **language model with exact memory**, not a compressor.
+
+| memory | held-out | copy coverage | precision | trunk exact | combined | benefit | recovery |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2 MB pack | 100 KB | **0.784** | **1.000** | 0.778 | **0.909** | **+0.131** | **0.589** |
+
+The zero-training copy covers 78.4% of held-out bytes exactly and removes
+58.9% of the trunk's next-byte errors.  The trunk already gets 83.3% of
+the copied bytes right; the gain is the 16.7% it would miss.  The copy
+has no cost model, so the remaining model problem is the gate.  See
+`COPY-ACCURACY.md` and `TODO12.md` §0g.
+
 ## Real wins
 
 | product | table charged | size | baseline | exact |

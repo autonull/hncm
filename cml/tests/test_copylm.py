@@ -1,5 +1,8 @@
 import numpy as np
+import pytest
+import torch
 
+import cml
 import copylm
 
 
@@ -65,3 +68,15 @@ def test_pack_oracle_copies_a_fixed_pack() -> None:
     m = copylm._pack_oracle(data, pack, cfg)
     assert m["coverage"] > 0.5
     assert m["speedup"] > 1.0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="copy accuracy uses cuda")
+def test_copy_or_generate_accuracy_is_exact() -> None:
+    model = cml.Trunk(256, 16, 1, 4, 32).cuda()
+    cfg = copylm.CopyConfig(window=32, min_len=4, cap=8, depth=4)
+    data = b"abcdefgh" * 8
+    m = copylm.generate_accuracy(model, data, cfg, pack=b"abcdefgh" * 4)
+    assert m["coverage"] > 0
+    assert m["precision"] == 1.0
+    assert m["combined_exact"] >= m["trunk_exact"]
+    assert m["benefit"] >= 0

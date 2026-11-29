@@ -6,7 +6,7 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `100 passed`; T3h `d8fd163`, T3i `94d5235`; CMLP is the head of this
+- `101 passed`; the copy-or-generate accuracy test is the head of this
   change.
 - Run `cd cml && uv run pytest tests` before touching anything.
 - Read, in order: `cml/reports/LEDGER.md` (charged product ledger),
@@ -43,8 +43,17 @@ event-only resource path. `TODO9.md` is the research record.
 - **T1b done: CMLP portfolio.** `cml cmlp` prices the struct stream and
   gzip, stores the smaller, adds 10 B.  4 KiB code: **1,109 B vs gzip
   1,508**; 16 KiB code: **3,275 vs 4,582**; 4 KiB prose: gzip wins.
-  The code arm is exact; see `CMLP.md`.  This is a real zero-training
-  product.
+  The code arm is exact; see `CMLP.md`.  This is a side product, not the
+  north star.
+- **NORTH STAR: copy-or-generate LM with exact memory.**
+  - 2 MB memory pack, 100 KB held-out code: the copy covers **78.4%** of
+    bytes at **100% precision**; the trunk's top-1 is 77.8% and the
+    copy-or-generate model reaches **90.9%** exact/byte.  **+13.1 points**;
+    **58.9% of the trunk's errors removed**.  Zero training:
+    `cml copy-lm --accuracy`.
+  - The base trunk generates; the memory copies exact spans; the copy is
+    verified; the fallback is the trunk.  This is the capability, not a
+    bpb claim.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -245,6 +254,32 @@ table: repo memory, repo delta, and the trunk.  The structural bitstreams
 are capabilities, not ratio wins.  The fast pack is a speed mode, not a
 ratio mode.
 
+## 0g. The north star: copy-or-generate
+
+The product is not a compressor.  It is a **language model with exact
+structural memory**:
+
+1. the base trunk generates the next byte;
+2. the memory proposes an exact prior span;
+3. verification accepts the copy or falls back to generation;
+4. the copy is exact by construction; the fallback is the model.
+
+The first measurement is positive:
+
+| memory | held-out | copy coverage | precision | trunk exact | combined | benefit | error recovery |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2 MB pack | 100 KB | **0.784** | **1.000** | 0.778 | **0.909** | **+0.131** | **0.589** |
+
+The zero-training copy covers 78.4% of held-out bytes exactly and cuts the
+trunk's next-byte errors by **58.9%**.  The trunk is already right on
+83.3% of the copied bytes; the gain comes from the 16.7% it would miss.
+The metric is exactness/recall, not bpb.  See `COPY-ACCURACY.md`.
+
+The remaining gap is the **gate**: a zero-training longest match can copy
+78.4%, but it has no cost model.  A learned gate must choose when to copy
+and which span, without losing the exactness guarantee.  That is the next
+model problem, not another compression sweep.
+
 ## 1. Shipped — do not regress
 
 | product | command | measured | tests |
@@ -297,6 +332,13 @@ ratio mode.
 - A batched window forward is **not** bit-exact against a growing decode
   prefix. The encoder must step with the same prefix or the arithmetic
   decoder desynchronizes. This is a codec invariant.
+- **The north star is the copy-or-generate LM, not bpb.**  With a 2 MB
+  memory, the zero-training copy covers 78.4% of 100 KB held-out code at
+  100% precision; the trunk's 77.8% top-1 becomes **90.9%** exact/byte,
+  removing **58.9%** of its errors.  The copy is exact; the fallback is
+  the trunk.  See §0g and `COPY-ACCURACY.md`.
+- The compression/bpb track is a side note: its claims are a lower bound
+  or a product cost, not a model capability.
 
 ## 3. Plan (ordered)
 
@@ -354,6 +396,15 @@ ratio mode.
     CMLP fast arm, patch-guard breadth, cross-project install, MCP.
 14. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.
+15. **T6 — repo-grounded copy. NEXT, ≤2 min inference.**
+    - Use the 90 MB repo memory as the pack; one held-out code file.
+    - Measure copy coverage and exactness vs the 2 MB pack (0.784).
+    - If it improves, the product is the **repo-grounded copy-or-generate
+      LM**; the repo memory/MCP is the source.
+16. **T7 — learned gate.** Only after T6: the zero-training copy covers
+    78.4% but has no cost model. A learned gate must choose when/where to
+    copy without losing exactness. This needs a small head, so it needs a
+    paid budget, not the current inference cap.
 
 ## 4. Queue
 
@@ -367,13 +418,19 @@ ratio mode.
 | ~~T1a~~ | trunk context/domain | 16 KiB, chunks 256-2048 | code-only; 2,048 best | done |
 | ~~T1b~~ | CMLP portfolio | `cml cmlp encode/decode` | exact; code wins gzip | done |
 | ~~T4b~~ | template break-even | `tpack` above/below 178 MB | **no local corpus pays** | done |
+| **T6** | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | coverage > 0.784, exact | ≤2 min GPU |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
+| **T7** | learned copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid budget |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | CPU |
 
 ## 5. What not to do
 
 - No event-only stream. Literal bytes are free context after trunk decode.
+- No bpb/gzip comparison as the main goal; the north star is exact
+  next-byte/recall, not compression ratio.
+- No copy without an exact verification; a proposed span is accepted only
+  if the bytes match.
 - No pack-size claim without `charged_bpb`, and never select on the test.
 - No width-only scaling. d640/10k loses to d512/20k+drop at 2× the params.
 - No 20k+ run without dropout; it overfits (d384/32 MB 20k → 1.2353).

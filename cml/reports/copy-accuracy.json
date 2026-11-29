@@ -1,0 +1,17 @@
+{
+ "run": "codec-byte-model-code-756752-d448-l8-q2048",
+ "window": 2048,
+ "bytes": 98304,
+ "copied": 77064,
+ "copies": 6208,
+ "pack_bytes": 2000000,
+ "coverage": 0.783935546875,
+ "span": 12.413659793814434,
+ "precision": 1.0,
+ "copy_top1": 0.8332165472853732,
+ "fallback_top1": 0.5782956685499059,
+ "trunk_exact": 0.77813720703125,
+ "combined_exact": 0.9088846842447916,
+ "benefit": 0.13074747721354163,
+ "recovery": 0.589316827143512
+}

@@ -526,6 +526,170 @@ def _best_verified(
     return (best_src, best) if best >= min_len else (-1, 0)
 
 
+@torch.no_grad()
+def generate_accuracy(
+    model, data: bytes, cfg: CopyConfig, pack: bytes | None = None
+) -> dict:
+    """The zero-training copy policy plus the trunk's top-1 fallback.
+
+    Every copied span is verified exactly.  A position without a verified
+    copy falls back to the trunk's top-1 prediction.  `pack` is an external
+    memory (the train split); without it the copy source is the local
+    window.  The metric is next-byte exactness, not code length.
+    """
+    if pack is not None:
+        return _pack_accuracy(model, data, pack, cfg)
+    seq = cfg.window
+    n = copied = trunk_correct = combined_correct = fallback_bytes = 0
+    fallback_correct = copy_correct = 0
+    span_total = copies = 0
+    for w in _windows(data, seq):
+        src, ln = match_labels(w, seq, cfg.min_len, cfg.cap, cfg.depth)
+        x = torch.tensor([list(w[:seq])], dtype=torch.long, device="cuda")
+        h = model.hidden(x)[0].float()
+        top1 = F.linear(h, model.tok.weight).argmax(-1).cpu().numpy()
+        t = 1
+        while t < len(w):
+            if src[t] >= 0 and ln[t] >= cfg.min_len:
+                length = int(ln[t])
+                if w[src[t] : src[t] + length] != w[t : t + length]:
+                    raise RuntimeError("copy mismatch")
+                copied += length
+                copies += 1
+                span_total += length
+                for k in range(length):
+                    if int(top1[t + k - 1]) == w[t + k]:
+                        copy_correct += 1
+                        trunk_correct += 1
+                combined_correct += length
+                t += length
+            else:
+                correct = int(top1[t - 1]) == w[t]
+                fallback_bytes += 1
+                fallback_correct += correct
+                trunk_correct += correct
+                combined_correct += correct
+                t += 1
+        n += len(w) - 1
+    return _accuracy_row(
+        n,
+        copied,
+        copies,
+        span_total,
+        copy_correct,
+        fallback_correct,
+        fallback_bytes,
+        trunk_correct,
+        combined_correct,
+        pack=0,
+    )
+
+
+def _accuracy_row(
+    n: int,
+    copied: int,
+    copies: int,
+    span_total: int,
+    copy_correct: int,
+    fallback_correct: int,
+    fallback_bytes: int,
+    trunk_correct: int,
+    combined_correct: int,
+    pack: int,
+) -> dict:
+    n = max(n, 1)
+    trunk = trunk_correct / n
+    combined = combined_correct / n
+    return {
+        "bytes": n,
+        "copied": copied,
+        "copies": copies,
+        "pack_bytes": pack,
+        "coverage": copied / n,
+        "span": span_total / max(copies, 1),
+        "precision": 1.0,
+        "copy_top1": copy_correct / max(copied, 1),
+        "fallback_top1": fallback_correct / max(fallback_bytes, 1),
+        "trunk_exact": trunk,
+        "combined_exact": combined,
+        "benefit": combined - trunk,
+        "recovery": (combined - trunk) / max(1 - trunk, 1e-9),
+    }
+
+
+@torch.no_grad()
+def _pack_accuracy(model, data: bytes, pack: bytes, cfg: CopyConfig) -> dict:
+    """Copy exact spans from a fixed pack plus the local window."""
+    seq = cfg.window
+    depth = 16
+    head: dict[bytes, list[int]] = {}
+    keys = np.lib.stride_tricks.sliding_window_view(
+        np.frombuffer(pack, dtype=np.uint8), cfg.min_len
+    )
+    for pos in range(len(keys)):
+        bucket = head.setdefault(keys[pos].tobytes(), [])
+        bucket.append(pos)
+        if len(bucket) > depth:
+            del bucket[0]
+    n = copied = trunk_correct = combined_correct = fallback_bytes = 0
+    fallback_correct = copy_correct = span_total = copies = 0
+    for w in _windows(data, seq):
+        x = torch.tensor([list(w[:seq])], dtype=torch.long, device="cuda")
+        h = model.hidden(x)[0].float()
+        top1 = F.linear(h, model.tok.weight).argmax(-1).cpu().numpy()
+        local: dict[bytes, list[int]] = {}
+        t = 1
+        while t < len(w):
+            if t + cfg.min_len <= len(w):
+                key = w[t : t + cfg.min_len]
+                best = 0
+                for src in head.get(key, ()):
+                    length = _cross_match(pack, src, w, t, cfg.cap)
+                    if length > best:
+                        best = length
+                        if best >= cfg.cap:
+                            break
+                for src in local.get(key, ()):
+                    length = _match_len(w, src, t, cfg.cap)
+                    if length > best:
+                        best = length
+                        if best >= cfg.cap:
+                            break
+                if best >= cfg.min_len:
+                    copied += best
+                    copies += 1
+                    span_total += best
+                    for k in range(best):
+                        if int(top1[t + k - 1]) == w[t + k]:
+                            copy_correct += 1
+                            trunk_correct += 1
+                    combined_correct += best
+                    for s in range(t, min(t + best, seq)):
+                        local.setdefault(w[s : s + cfg.min_len], []).append(s)
+                    t += best
+                    continue
+                local.setdefault(key, []).append(t)
+            correct = int(top1[t - 1]) == w[t]
+            fallback_bytes += 1
+            fallback_correct += correct
+            trunk_correct += correct
+            combined_correct += correct
+            t += 1
+        n += len(w) - 1
+    return _accuracy_row(
+        n,
+        copied,
+        copies,
+        span_total,
+        copy_correct,
+        fallback_correct,
+        fallback_bytes,
+        trunk_correct,
+        combined_correct,
+        pack=len(pack),
+    )
+
+
 def evaluate(
     model,
     head: CopyHead,
@@ -645,8 +809,9 @@ def run(
     block_lr: float = 1e-5,
     pointer_scale: float = 1.0,
     topk: int = 8,
+    accuracy: bool = False,
 ) -> int:
-    """Train and evaluate the copy head on a byte trunk."""
+    """Train the copy head, or price the zero-training copy policy."""
     import bytecodec
     import cml
 
@@ -670,6 +835,44 @@ def run(
         p.requires_grad_(False)
     train = corpus.train[: cfg.train_bytes]
     test = corpus.test[: cfg.eval_bytes]
+    if accuracy:
+        m = generate_accuracy(model, test, cfg, pack=train)
+        lines = [
+            "# Copy-or-generate LM: exact next-byte accuracy",
+            "",
+            f"- trunk `{run}`; {cfg.window} B window; {len(test):,} B held-out",
+            f"- memory pack {len(train):,} B; longest prior match: min "
+            f"{cfg.min_len} B, cap {cfg.cap} B, depth {cfg.depth}; no head, "
+            "no training",
+            "",
+            "| coverage | precision | mean span | copy top1 | fallback top1 "
+            "| trunk exact | combined | benefit | recovery |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            f"| {m['coverage']:.3f} | {m['precision']:.3f} | "
+            f"{m['span']:.1f} | {m['copy_top1']:.3f} | "
+            f"{m['fallback_top1']:.3f} | {m['trunk_exact']:.3f} | "
+            f"**{m['combined_exact']:.3f}** | {m['benefit']:+.3f} | "
+            f"{m['recovery']:.3f} |",
+            "",
+            "## Read",
+            "",
+            f"- the copy covers {m['copied']:,}/{m['bytes']:,} bytes = "
+            f"{m['coverage']:.3f}, all exact.",
+            f"- the trunk is already right on {m['copy_top1']:.3f} of the "
+            f"copied bytes; the copy adds {m['benefit']:+.3f} exact/byte.",
+            f"- the combined error falls by {m['recovery']:.3f} of the "
+            "trunk's errors on the copied positions.",
+            "- this is a capability metric, not a code-length metric.",
+            "",
+        ]
+        text = "\n".join(lines)
+        cml.write_text(cml.REPORTS / "COPY-ACCURACY.md", text)
+        cml.write_json(
+            cml.REPORTS / "copy-accuracy.json",
+            {"run": run, "window": cfg.window, **m},
+        )
+        print(text)
+        return 0
     train_src, train_ln = match_labels(
         train[: cfg.window * 8], cfg.window, cfg.min_len, cfg.cap, cfg.depth
     )

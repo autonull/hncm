@@ -9011,6 +9011,7 @@ def main(argv: list[str] | None = None) -> int:
     cl.add_argument("--block-lr", type=float, default=1e-5)
     cl.add_argument("--pointer-scale", type=float, default=1.0)
     cl.add_argument("--verify-topk", type=int, default=8)
+    cl.add_argument("--accuracy", action="store_true")
     mg = sub.add_parser("memory-gate")
     mg.add_argument("--run", default="codec-byte-model-code-756752-d448-l8-q2048")
     mg.add_argument("--corpus", choices=("code", "shakespeare"), default="code")
@@ -9511,6 +9512,7 @@ def main(argv: list[str] | None = None) -> int:
             a.block_lr,
             a.pointer_scale,
             a.verify_topk,
+            a.accuracy,
         )
     if a.cmd == "portfolio":
         return run_portfolio(a.round, a.families, a.task, a.budget)
