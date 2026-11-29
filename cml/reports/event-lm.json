@@ -3,11 +3,47 @@
   {
    "arm": "template-event (SFT)",
    "params": 7243392,
-   "seconds": 13.9,
-   "bits_per_byte": 1.8022636075522716,
-   "fill_accuracy": 0.12655233589591958,
+   "seconds": 13.7,
+   "bits_per_byte": 1.7988754535647113,
+   "fill_accuracy": 0.1218214074512123,
    "held_accuracy": 0.0,
-   "combo_accuracy": 0.05648148148148148,
+   "combo_accuracy": 0.03611111111111111,
+   "fills": 1691,
+   "held_fills": 0,
+   "combo_fills": 1080
+  },
+  {
+   "arm": "template-event + same-kind pointer (0 steps, top-4)",
+   "params": 7317120,
+   "seconds": 13.7,
+   "bits_per_byte": 1.7988754535647113,
+   "fill_accuracy": 0.2489651094027203,
+   "held_accuracy": 0.0,
+   "combo_accuracy": 0.2612809315866084,
+   "fills": 1691,
+   "held_fills": 0,
+   "combo_fills": 1080
+  },
+  {
+   "arm": "template-event + learned pointer (top-1)",
+   "params": 7317120,
+   "seconds": 15.2,
+   "bits_per_byte": 1.7988754535647113,
+   "fill_accuracy": 0.14606741573033707,
+   "held_accuracy": 0.0,
+   "combo_accuracy": 0.15502183406113537,
+   "fills": 1691,
+   "held_fills": 0,
+   "combo_fills": 1080
+  },
+  {
+   "arm": "template-event + learned pointer (top-4)",
+   "params": 7317120,
+   "seconds": 15.2,
+   "bits_per_byte": 1.7988754535647113,
+   "fill_accuracy": 0.2714370195150798,
+   "held_accuracy": 0.0,
+   "combo_accuracy": 0.2867540029112082,
    "fills": 1691,
    "held_fills": 0,
    "combo_fills": 1080
@@ -30,5 +66,31 @@
   "context": 0.7512776831345827,
   "recent": 0.09937535491198182
  },
- "git": "d2b7c851ee2094342fb0bdf8a8728e6461456938"
+ "pointer": {
+  "fills": 1691,
+  "reachable": 0.4553518628030751,
+  "sft": 0.1218214074512123,
+  "pointer": 0.24675324675324675,
+  "combined": 0.14606741573033707,
+  "combined4": 0.2714370195150798,
+  "top4": 0.5337662337662338,
+  "sft_on_reachable": 0.21298701298701297,
+  "bits_per_pointer": 3.9381224545450397,
+  "combo": 0.15502183406113537,
+  "combo4": 0.2867540029112082
+ },
+ "pointer_zero": {
+  "fills": 1691,
+  "reachable": 0.4553518628030751,
+  "sft": 0.1218214074512123,
+  "pointer": 0.23766233766233766,
+  "combined": 0.13305736250739209,
+  "combined4": 0.2489651094027203,
+  "top4": 0.4922077922077922,
+  "sft_on_reachable": 0.21298701298701297,
+  "bits_per_pointer": 3.9381224545450397,
+  "combo": 0.14264919941775836,
+  "combo4": 0.2612809315866084
+ },
+ "git": "2210ff82b4de83f62d4460e395be9a34e2a12f2e"
 }

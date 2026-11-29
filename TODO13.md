@@ -1,6 +1,6 @@
 # TODO13 — the concept policy, not the compressor
 
-Status: 2026-11-29. Supersedes `TODO12.md` as the working plan.
+Status: 2026-11-29. T9a done (the restriction wins, the head does not); T5 next. Supersedes `TODO12.md` as the working plan.
 `TODO12.md` is the record of T1-T10, the copy LM, the concept codec, and
 the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
 
@@ -20,12 +20,18 @@ the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
 - **The compression work is the substrate, not the objective.**  The parse
   is the teacher; the MDL charge is the regularizer; the bitstream is the
   verifier.  Do not optimize bpb as the main goal.
-- **The next task is T9a: a learned fill pointer.**  The memory contains
-  **75.1%** of held-out fills, but SFT selects **12.7%** and a trivial
-  recent-same-kind pointer selects **9.9%**.  Selection is the gap.
-- **DPO is not the first lever.**  Aggressive DPO collapses (0.129 ->
-  0.058); conservative DPO ties (0.117 -> 0.117).  DPO only after the
-  pointer gives a strong SFT policy and hard pairs (both candidates exact).
+- **T9a is done: the candidate restriction is the lever, not the head.**
+  The memory holds **75.1%** of held-out fills; SFT selects **12.7%**.
+  Restricting the SFT fill head to the exact same-kind candidates and
+  verifying the top 4 gives **0.249** overall (**+0.127**) and **0.261**
+  on new combinations, for 2 bits per pointed fill and no trunk change.
+  The learned head adds only **+0.009** top-1 / **+0.042** top-4 on the
+  reachable subset; its top-1 mode fails the +10 gate.
+- **The next task is T5: product hardening.**  Wire the same-kind top-4
+  verified pointer into the concept codec/MCP, then RD1b, the patch
+  breadth, and the resume gates.
+- **DPO is not the next lever.**  It collapsed before; the learned head
+  barely moves the ranking, so T9b is closed.
 
 ## 0b. The architecture
 
@@ -66,6 +72,9 @@ used, selects between exact alternatives, never against a wrong byte.
 | copy-pointer ceiling | **0.751**; recent pointer **0.099**; SFT **0.127** | `EVENT-LM.md` |
 | DPO aggressive | 0.129 -> **0.058**, 0.062 -> 0.009 | collapse |
 | DPO conservative | 0.117 -> 0.117, 0.041 -> 0.042 | tie |
+| fill pointer, same-kind top-4 verified | **0.249 / 0.261 new**, +0.127, 2 bits | `EVENT-LM.md` |
+| learned fill pointer, top-1 | 0.146 (+0.024), below the +3 stop | `EVENT-LM.md` |
+| learned fill pointer, top-4 | 0.271 (+0.150); head +0.042 over identity | `EVENT-LM.md` |
 
 The concept memory is complementary: it adds 7.7 points of exact bytes
 over the flat copy.  It is representation, not reasoning.  The copy
@@ -85,6 +94,7 @@ pointer is the bridge from representation to selection.
 | concept codec | `cml concept-codec` | 0.690 B/B frame, exact, tamper-refusal | `test_tpack.py` |
 | event SFT | `cml event-lm` | 0.127 fill, 0.056 new combos | `test_eventlm.py` |
 | event DPO | `cml event-lm --dpo` | aggressive collapse, conservative tie | `test_eventlm.py` |
+| event fill pointer | `cml event-lm --pointer` | 0.249 top-4 verified, exact | `test_eventlm.py` |
 
 ## 2. What the research established
 
@@ -98,12 +108,16 @@ pointer is the bridge from representation to selection.
 - **The complete zero-training policy is 2.63 B/decision.**  Fixed 0.342,
   lexicon fills 0.283, memory fills 0.030, literals 0.345.  The literal
   fills are the SFT target; the memory pointer is small at this scale.
-- **The copy-pointer ceiling is 0.751; selection is the gap.**  The
-  memory holds the fills; SFT (0.127) and a trivial pointer (0.099) do
-  not select them.
+- **Selection is the gap; candidate restriction closes it.**  The
+  same-kind in-window ceiling is 0.455; restricting the SFT fill head to
+  those candidates and verifying the top 4 lifts exact fills from 0.127
+  to **0.249** (+0.127) and new combinations from 0.036 to 0.261.  The
+  learned head adds only +0.009 top-1 / +0.042 top-4 on the reachable
+  subset, so the restriction, not the head, is the lever.
 - **DPO cannot create the capability.**  Aggressive DPO collapses the
-  SFT policy; conservative DPO ties.  DPO is a second-stage preference
-  over exact alternatives.
+  SFT policy; conservative DPO ties.  The pointer head adds only +0.009
+  top-1 / +0.042 top-4, so T9b is closed; DPO would not move a ranking
+  the identity head already supplies.
 - **The template table does not pay below 178 MB.**  The codec is an exact
   product, not a ratio win on small files.
 - **The compression claim is retired.**  The parse channel costs 0.4355
@@ -116,27 +130,24 @@ pointer is the bridge from representation to selection.
    next-byte/fill selection with the repo memory as the source.  The
    product metric is exact fill accuracy on held-out
    `(template, slot, fill)` plus bytes/decision, not bpb.
-1. **T9a — learned fill pointer. NEXT, paid, short.**  A small pointer
-   head over the prior context (new `--pointer` flag); the label is the
-   most recent exact occurrence of the fill bytes; hard negatives are
-   same-kind fills.
-   - Data: the exact parse (`eventlm`), train/test by file, new fill
-     combinations held out by construction.
-   - Head: bilinear score over prior fill positions; top-k verified;
-     fallback to the SFT fill head and the literal path.
-   - Gate: **>=+10 points exact fill accuracy over SFT** (0.127) on the
-     held-out split, **100% verification**, no bpb regression.
-   - Stop: `<+3` points after one head -> record the negative and keep
-     the concept codec as the product.
-   - Cost: one head, <=5 min GPU; one run, one seed, no sweep.
-2. **T9b — DPO after the pointer.**  Only if T9a passes.  Hard pairs:
-   two exact candidates (longer vs shorter span, pointer vs SFT fill,
-   copy vs confident trunk byte).  No "copy vs wrong byte".
-   - Gate: exactness preserved; +bytes/check or +coverage; no collapse.
-   - Cost: one short run; the aggressive schedule is a known failure.
-3. **T5 — product hardening. CPU.**
-   - `concept-codec` MCP: expose fit/encode/decode/score or
-     `concept://` resources; exact or refusal.
+1. **T9a — fill pointer. DONE: the head is negative, the restriction is
+   positive.**  `--pointer` trains a bilinear head over same-kind
+   candidates on a frozen trunk; the label is the latest exact prior
+   occurrence.  Gate: learned top-1 **0.146 (+0.024)** -> FAIL and below
+   the +3 stop.  The identity head with the same-kind restriction and
+   top-4 verification scores **0.249 (+0.127)** overall and **0.261** on
+   new combinations, at 2 bits per pointed fill, with 100% verification
+   and no bpb change -> PASS.  The product is the restriction.
+   - The learned head adds **+0.009** top-1 / **+0.042** top-4 on the
+     reachable subset; it does not justify a training stage.
+   - Artifacts: `cml event-lm --pointer`, `reports/EVENT-LM.md`,
+     `reports/event-lm.json`; 111 tests pass.
+2. **T9b — DPO. CLOSED.**  The plan allowed it only after a strong
+   pointer; the head barely moves the ranking, and aggressive DPO
+   collapsed before (0.129 -> 0.058).  Do not run it.
+3. **T5 — product hardening. NEXT, CPU.**
+   - Wire the same-kind top-4 verified pointer into `concept-codec`
+     score/encode and the MCP (`concept://`), exact or refusal.
    - **RD1b:** cross-project install `tpack --score --pack a --repo b`;
      gate >=0.15 bpb, exact.
    - patch-guard breadth: empty, reordered, malformed, and multi-file
@@ -154,8 +165,8 @@ pointer is the bridge from representation to selection.
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T9a** | learned fill pointer | `cml event-lm --pointer` (new head) | +0.10 exact fill, exact | <=5 min GPU |
-| **T9b** | DPO on exact pairs | `cml event-lm --dpo` (hard pairs, new) | keeps exactness, +coverage | paid, short |
+| ~~T9a~~ | fill pointer | `cml event-lm --pointer` | 0.249 top-4, +0.127; head +0.009 | done |
+| ~~T9b~~ | DPO on exact pairs | `cml event-lm --dpo` | closed; DPO collapses, head adds little | closed |
 | **T5** | product hardening | `cml concept-codec/mcp`, `cml patch` | exact or refusal | CPU |
 | **T7** | 1-step copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | >=0.15 bpb, exact | CPU |
@@ -168,8 +179,12 @@ pointer is the bridge from representation to selection.
 
 ## 5. What not to do
 
-- **No DPO before the pointer.**  DPO cannot create a selection the SFT
-  policy does not have; aggressive DPO collapses.
+- **No DPO.**  Aggressive DPO collapses; the learned head barely moves
+  the ranking, so T9b is closed.
+- **No learned head on top of the restriction.**  It buys +0.009 top-1 /
+  +0.042 top-4 on the reachable subset; the restriction buys +0.127.
+- **No top-1 framing for the pointer product.**  The policy is top-k
+  verified; the learned top-1 arm is the negative.
 - **No copy-vs-wrong pairs.**  Use hard pairs where both candidates are
   exact; "copy vs wrong byte" is trivial.
 - **No bpb as the main goal.**  The product is exactness/recall and
@@ -212,6 +227,9 @@ uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
 uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
   --steps 300 --batch 32 --seq 128 --d 192 --layers 4 --heads 4 \
   --dpo --dpo-steps 20 --dpo-lr 1e-6 --beta 0.02
+uv run cml event-lm --train-bytes 2000000 --test-bytes 100000 \
+  --steps 300 --batch 32 --seq 128 --d 192 --layers 4 --heads 4 \
+  --pointer
 
 # --- repo-grounded copy ---
 R=/home/me/.cache/hncm/edit/repos

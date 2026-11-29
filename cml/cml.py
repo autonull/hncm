@@ -8948,6 +8948,9 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--dpo-steps", type=int, default=200)
     ev.add_argument("--dpo-lr", type=float, default=1e-5)
     ev.add_argument("--beta", type=float, default=0.1)
+    ev.add_argument("--pointer", action="store_true")
+    ev.add_argument("--pointer-steps", type=int, default=300)
+    ev.add_argument("--pointer-lr", type=float, default=1e-3)
     fc = sub.add_parser("fill-copy")
     fc.add_argument("--train-bytes", type=int, default=2_000_000)
     fc.add_argument("--test-bytes", type=int, default=100_000)
@@ -9467,6 +9470,9 @@ def main(argv: list[str] | None = None) -> int:
             a.dpo_steps,
             a.dpo_lr,
             a.beta,
+            a.pointer,
+            a.pointer_steps,
+            a.pointer_lr,
         )
     if a.cmd == "fill-copy":
         import fillcopy
