@@ -6787,6 +6787,21 @@ def run_cmlz_encode(
     return 0
 
 
+def run_cmlz_bound(model: str | None, src: str | None) -> int:
+    if not model or not src:
+        raise SystemExit("codec bound: --model and --in are required")
+    import cmlz
+
+    m = cmlz.parse_bounds_file(Path(model), Path(src).read_bytes())
+    print(
+        f"parse bound: {m['spans']:,} spans over {m['n']:,} B; "
+        f"gap {m['order0_bits_per_span']:.3f} bits/span order-0, "
+        f"{m['order1_bits_per_span']:.3f} order-1 + span"
+    )
+    print(f"  ideal gap cost {m['order0_bpb']:.4f} / {m['order1_bpb']:.4f} bpb")
+    return 0
+
+
 def run_cmlz_decode(src: str | None, dst: str | None) -> int:
     if not src or not dst:
         raise SystemExit("codec decode: --in and --out are required")
@@ -8749,7 +8764,9 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--steps", type=int, default=6000)
     c.add_argument("--update", action="store_true")
     co = sub.add_parser("codec")
-    co.add_argument("action", nargs="?", choices=("encode", "decode"), default=None)
+    co.add_argument(
+        "action", nargs="?", choices=("encode", "decode", "bound"), default=None
+    )
     co.add_argument("--model", default=None)
     co.add_argument("--byte-model", default=None)
     co.add_argument("--in", dest="inp", default=None)
@@ -9250,6 +9267,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         if a.action == "decode":
             return run_cmlz_decode(a.inp, a.out)
+        if a.action == "bound":
+            return run_cmlz_bound(a.model, a.inp)
         return run_codec(
             a.arm,
             a.corpus,

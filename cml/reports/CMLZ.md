@@ -24,6 +24,11 @@ uv run cml codec encode \
   --byte-model runs/codec-byte-model-code-756752-d448-l8-q2048/model.pt \
   --in slice --out slice.cmlz
 uv run cml codec decode --in slice.cmlz --out slice
+
+# the parse bound: order-0 and (prev gap, prev span) gap entropy
+uv run cml codec bound \
+  --model runs/struct-lm-pack-1024-d512-48m-rope-drop20k/model.pt \
+  --in slice
 ```
 
 ## Encoder structure

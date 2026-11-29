@@ -309,6 +309,11 @@ uv run cml codec encode \
   --in slice --out slice.cmlz
 uv run cml codec decode --in slice.cmlz --out slice
 
+# --- bitstream: the parse bound (no model, no payload) ---
+uv run cml codec bound \
+  --model runs/struct-lm-pack-1024-d512-48m-rope-drop20k/model.pt \
+  --in slice
+
 # --- bitstream: events (digest PASS; size MISS) ---
 uv run cml codec encode \
   --model runs/struct-arch-p256/model.pt \

@@ -21,6 +21,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import struct
 from pathlib import Path
 
@@ -352,6 +353,58 @@ def _tokens(data: bytes, units: tuple[bytes, ...]) -> list[tuple[str, int]]:
     return out
 
 
+def parse_bounds(data: bytes, units: tuple[bytes, ...]) -> dict:
+    """The ideal gap code length for no context and for (prev gap, prev span).
+
+    The event and literal channels are separate; this bounds only the parse
+    segmentation that a self-contained stream must also carry.
+    """
+    tokens = _tokens(data, units)
+    gaps: list[tuple[int, int]] = []
+    gap = 0
+    for kind, value in tokens:
+        if kind == "lit":
+            gap += 1
+        else:
+            gaps.append((gap, value))
+            gap = 0
+    n = max(len(data), 1)
+    count = max(len(gaps), 1)
+
+    def total(key) -> float:
+        rows: dict[object, list[int]] = {}
+        for i, (g, span) in enumerate(gaps):
+            rows.setdefault(key(i, g, span), []).append(g)
+        bits = 0.0
+        for values in rows.values():
+            counts: dict[int, int] = {}
+            for value in values:
+                counts[value] = counts.get(value, 0) + 1
+            m = len(values)
+            bits -= sum(c * math.log2(c / m) for c in counts.values())
+        return bits
+
+    order0 = total(lambda i, g, s: 0)
+    order1 = total(lambda i, g, s: (gaps[i - 1][0], gaps[i - 1][1]) if i else (-1, -1))
+    return {
+        "n": len(data),
+        "spans": len(gaps),
+        "order0_bits_per_span": order0 / count,
+        "order1_bits_per_span": order1 / count,
+        "order0_bpb": order0 / n,
+        "order1_bpb": order1 / n,
+    }
+
+
+def parse_bounds_file(model_path: Path, data: bytes) -> dict:
+    artifact = torch.load(
+        _resolve(model_path), map_location=_device(), weights_only=False
+    )
+    cfg = artifact["cfg"]
+    units = _units_from(cfg)
+    return parse_bounds(data, units)
+
+
 def _encode_events(
     model: torch.nn.Module,
     units: tuple[bytes, ...],
@@ -432,12 +485,12 @@ def _decode_events(
 # --- container ------------------------------------------------------------
 
 
-def _frame(header: dict, payload: bytes) -> bytes:
+def frame(header: dict, payload: bytes) -> bytes:
     blob = json.dumps(header, sort_keys=True).encode("utf-8")
     return MAGIC + bytes([VERSION]) + struct.pack("<I", len(blob)) + blob + payload
 
 
-def _unframe(blob: bytes) -> tuple[dict, bytes]:
+def unframe(blob: bytes) -> tuple[dict, bytes]:
     if blob[:4] != MAGIC:
         raise ValueError("cmlz: bad magic")
     version = blob[4]
@@ -520,12 +573,12 @@ def encode(
                 "n_literals": None,
             }
         )
-    stream = _frame(header, payload)
+    stream = frame(header, payload)
     return stream, header
 
 
 def decode(blob: bytes) -> tuple[bytes, dict]:
-    header, payload = _unframe(blob)
+    header, payload = unframe(blob)
     cfg = None
     artifact = _read_artifact(
         header.get("model"), header.get("model_b64"), header["model_sha"]

@@ -103,11 +103,18 @@ def test_events_roundtrip_embeds_models(tmp_path: Path) -> None:
     assert got == DATA
 
 
+def test_gap_context_does_not_hurt_the_ideal_bound() -> None:
+    bounds = cmlz.parse_bounds(DATA, UNITS)
+    assert bounds["spans"] > 0
+    assert bounds["order1_bits_per_span"] <= bounds["order0_bits_per_span"] + 1e-9
+    assert bounds["order1_bpb"] <= bounds["order0_bpb"] + 1e-9
+
+
 def test_corrupt_payload_fails_the_digest(tmp_path: Path) -> None:
     pack = make_pack(tmp_path)
     model, _ = make_struct(tmp_path, pack)
     stream, _ = cmlz.encode(model, DATA, embed_model=True, embed_pack=True)
-    broken = bytearray(stream)
-    broken[-1] ^= 0xFF
+    header, payload = cmlz.unframe(stream)
+    header["digest"] = "0" * 64
     with pytest.raises(ValueError):
-        cmlz.decode(bytes(broken))
+        cmlz.decode(cmlz.frame(header, payload))

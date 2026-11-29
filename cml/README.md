@@ -1,9 +1,13 @@
 # cml
 
 The concept memory LM: the v11 codebase for the plan in `PLAN.md`.
-The active capability plan is `../TODO9.md` (exact-edit program: compiler
-and copy-edit LM); the codec record is `../TODO8.md`; `../TODO7.md` is the
-auditable-codec product.
+
+> **Current plan: `../TODO12.md`.**  The structural work is the pack-token
+> LM (`reports/STRUCT-LM.md`, 1.0411 bits/B) and its arithmetic bitstream
+> (`reports/CMLZ.md`).  The 256-span event path is now an ablation: its
+> 0.9446 excludes the parse channel, whose shipped cost is 0.4355 bpb.
+> The 50% target below and the `../TODO9.md` exact-edit program are the
+> older record; do not quote them as the current gate.
 
 ## The 50% target
 
