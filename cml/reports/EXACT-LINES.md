@@ -46,5 +46,6 @@ Remove the 3,345 exact template lines (15.5%) from the test, run the trained
 - Therefore exactness is a **mode**, not a term in the compression objective:
   ship the span codec for size and the template channel when a caller needs
   line-exact recall. Do not merge the tables by default.
-- The next architecture step is a real bitstream (arithmetic) encoder/decoder
-  over the saved event model + trunk, not another bpb point.
+- The real bitstream now exists (`CMLZ.md`).  The event stream round-trips
+  but costs 1.3801 charged once the parse channel is included; the old
+  0.9446 was a lower bound.  The generative stream is ~1.05.

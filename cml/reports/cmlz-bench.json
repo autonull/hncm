@@ -1,0 +1,29 @@
+{
+ "n": 65536,
+ "sha": "f14e82d436854642653cb04e8141037afaaaa2576af0ccc6e8db49e33f40ff49",
+ "struct": {
+  "seconds_encode": 204.82277655601501,
+  "seconds_decode": 206.07668471336365,
+  "stream_bytes": 10582,
+  "payload_bytes": 10008,
+  "header_bytes": 574,
+  "payload_bpb": 1.2216796875,
+  "stream_bpb": 1.291748046875,
+  "roundtrip": true,
+  "digest": "f14e82d436854642653cb04e8141037afaaaa2576af0ccc6e8db49e33f40ff49",
+  "n_tokens": 36744
+ },
+ "events": {
+  "seconds_encode": 289.0679702758789,
+  "seconds_decode": 291.64346861839294,
+  "stream_bytes": 13241,
+  "payload_bytes": 12531,
+  "header_bytes": 710,
+  "payload_bpb": 1.5296630859375,
+  "stream_bpb": 1.6163330078125,
+  "roundtrip": true,
+  "digest": "f14e82d436854642653cb04e8141037afaaaa2576af0ccc6e8db49e33f40ff49",
+  "n_spans": 7093,
+  "n_literals": 41289
+ }
+}

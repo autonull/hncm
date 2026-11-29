@@ -80,7 +80,10 @@ def __getattr__(
   worse than d512/20k+drop at 2× the parameters.
 - Factor and modern heads are ~1–2% worse but ~40% faster; seq 512 at half
   the updates is worse. Keep the flat/standard block for quality.
-- Remaining: a byte control matched on epochs, and the arithmetic bitstream.
+- The arithmetic bitstream is `CMLZ.md`: struct payload 1.2217 on a 64 KiB
+  slice vs 1.2157 model; full-test payload ~1.047, exact round-trip.
+- Remaining: a byte control matched on epochs.
 - The generative model predicts literals itself, so its bits/byte is higher
-  than the charged compression path (`literal-lm`, 0.9446 with the frozen
-  trunk). Different modes of the same architecture.
+  than the compression lower bound (`literal-lm`, 0.9446 event+literal).
+  The self-contained compression stream is 1.3801 because it must also
+  carry the parse segmentation (`CMLZ.md`).

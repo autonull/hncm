@@ -6755,6 +6755,51 @@ def _run_concept(
     return metrics
 
 
+def run_cmlz_encode(
+    model: str | None,
+    src: str | None,
+    dst: str | None,
+    embed_model: bool,
+    embed_pack: bool,
+    byte_model: str | None,
+) -> int:
+    if not model or not src or not dst:
+        raise SystemExit("codec encode: --model, --in and --out are required")
+    import cmlz
+
+    m = cmlz.encode_file(
+        Path(model),
+        Path(src),
+        Path(dst),
+        embed_model=embed_model,
+        embed_pack=embed_pack,
+        byte_model=Path(byte_model) if byte_model else None,
+    )
+    print(
+        f"cmlz {m['mode']}: {m['n']:,} B -> {m['stream_bytes']:,} B "
+        f"({m['stream_bpb']:.4f} bpb), payload {m['payload_bytes']:,} B, "
+        f"header {m['header_bytes']:,} B, digest {m['digest'][:16]}"
+    )
+    if m.get("n_tokens") is not None:
+        print(f"  tokens {m['n_tokens']:,}")
+    else:
+        print(f"  spans {m['n_spans']:,}, literals {m['n_literals']:,}")
+    return 0
+
+
+def run_cmlz_decode(src: str | None, dst: str | None) -> int:
+    if not src or not dst:
+        raise SystemExit("codec decode: --in and --out are required")
+    import cmlz
+
+    m = cmlz.decode_file(Path(src), Path(dst))
+    print(
+        f"cmlz {m['mode']}: {m['stream_bytes']:,} B -> {m['n']:,} B, "
+        f"digest {m['digest'][:16]} verified"
+    )
+    return 0
+
+
 def run_codec(
     arm: str,
     corpus_name: str,
@@ -8704,6 +8749,13 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--steps", type=int, default=6000)
     c.add_argument("--update", action="store_true")
     co = sub.add_parser("codec")
+    co.add_argument("action", nargs="?", choices=("encode", "decode"), default=None)
+    co.add_argument("--model", default=None)
+    co.add_argument("--byte-model", default=None)
+    co.add_argument("--in", dest="inp", default=None)
+    co.add_argument("--out", default=None)
+    co.add_argument("--embed-model", action="store_true")
+    co.add_argument("--embed-pack", action="store_true")
     co.add_argument(
         "--arm", choices=("byte", "byte-model", "lexicon", "concept"), default="byte"
     )
@@ -9192,6 +9244,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "report":
         return report()
     if a.cmd == "codec":
+        if a.action == "encode":
+            return run_cmlz_encode(
+                a.model, a.inp, a.out, a.embed_model, a.embed_pack, a.byte_model
+            )
+        if a.action == "decode":
+            return run_cmlz_decode(a.inp, a.out)
         return run_codec(
             a.arm,
             a.corpus,

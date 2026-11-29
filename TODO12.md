@@ -6,22 +6,28 @@ event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `93 passed`; last code commit `27c00bf`.
+- `97 passed`; the T3h code commit is the head of this change (parent
+  `b3b1578`).
 - Run `cd cml && uv run pytest tests` before touching anything.
-- Read, in order: `cml/reports/STRUCT-LM.md` (the current front),
-  `EXACT-LINES.md`, `PACK-SELECT.md`, `LITERAL-LMconfirm-p256.md`,
-  `PACK-PROBE-full.md`, and `products/template-pack/README.md`.
+- Read, in order: `cml/reports/CMLZ.md` (the bitstream result),
+  `STRUCT-LM.md`, `EXACT-LINES.md`, `PACK-SELECT.md`,
+  `LITERAL-LMconfirm-p256.md`, `PACK-PROBE-full.md`, and
+  `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1e, the 48 MB mixed-vocab model, or the closed
   sweeps in §2. Their rows are closed.
-- **Two modes of one architecture work end-to-end:**
+- **Two modes of one architecture now emit a `.cmlz` stream:**
   - **Generative** (`cml struct-lm`): pack-token LM that trains and samples.
-    Best **1.0411 bits/byte** at 32.2M params.
+    Best **1.0411 bits/B**.  The bitstream payload on the 64 KiB slice is
+    1.2217 vs the model's 1.2157; the full-test payload is **~1.047**.
   - **Compression** (`cml literal-lm --events-only --event-context`):
-    event LM + frozen trunk + charged pack table. **0.9446 bpb** vs the
-    1.004 target, exact round-trip, digest recorded.
-- **Next task: T3h — the arithmetic bitstream.** Both modes train and
-  reconstruct exactly, but neither emits a self-contained `.cmlz` stream.
-  That is the remaining product gap. See §3.6 and §6.
+    event LM + frozen trunk + charged pack table.  The old **0.9446** is a
+    lower bound: it omits the parse segmentation.  The real charged
+    bitstream is **1.3801** at 256 spans (1.1752 at 128).
+- **Next task: T3i — settle the compression claim.** The self-contained
+  event stream is worse than the frozen trunk (0.974) and the generative
+  bitstream (~1.05).  Either retire the compression size claim, or show a
+  parse model below 0.06 bpb (measured gap entropy is 4.0 bits/span).
+  See §3.7 and `CMLZ.md`.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -94,6 +100,18 @@ params). Under **matched epochs** the pack vocabulary is only **+1.5%** over
 the byte control (1.2428 vs 1.2619), not the 5–7% at equal steps. Best
 artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
 
+### Bitstream (64 KiB prefix of the test, exact round-trip)
+
+| mode | payload bpb | model claim | header | stream bpb |
+|---|---:|---:|---:|---:|
+| struct (d512+drop+RoPE) | **1.2217** | 1.2157 | 574 B | 1.2917 |
+| events (p256 + trunk) | **1.5297** | n/a (1.3495 charged full) | 710 B | 1.6163 |
+
+On the full test the struct model is 1.0411, so the payload is ~1.047.  The
+events full-test components are event 0.1290 + literal 0.7850 + **gap
+0.4355** = 1.3495, table 0.0306, charged **1.3801**.  The 64 KiB slice is
+harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
+
 ### Components screened
 
 | variant | flag | verdict |
@@ -117,6 +135,12 @@ artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
    The flag now changes the result (0.9446 / 0.9437).
 5. **`self.type` as an attribute name** shadows `nn.Module.type`; the heads
    are `kind` / `span_head` / `byte_head`. Do not rename them back.
+6. **The parse channel was uncharged.** The compression sum assumes the
+   decoder knows where every span starts. A self-contained stream must
+   carry that segmentation. The adaptive gap model costs **0.4355 bpb** at
+   256 spans (0.2077 at 128), so the real charged stream is **1.3801**, not
+   0.9446. This is a finding, not a fix: the old number is a lower bound.
+   Do not quote 0.9446 as a codec.
 
 ## 1. Shipped — do not regress
 
@@ -138,6 +162,8 @@ artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
 | pack probe | `cml memory-probe --pack` | 0.804 total bpb with free ids | `PACK-PROBE-full.md` |
 | context events | `cml literal-lm --events-only --event-context` | **0.9446 charged**, digest | `test_literallm.py` |
 | pack-token LM | `cml struct-lm` | **1.0411** bits/B at 32.2M | `test_structlm.py` |
+| struct bitstream | `cml codec encode/decode` | 64 KiB: 1.2217 payload vs 1.2157 model; digest | `test_cmlz.py` |
+| events bitstream | `cml codec encode/decode --byte-model ...` | digest OK; **1.5297** on 64 KiB, 1.3801 charged full | `test_cmlz.py` |
 
 ## 2. What the research established
 
@@ -156,43 +182,61 @@ artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
   8.8% at 1,024 spans, 5.6% at 256; 512 whole-line units raise it only to
   8.9% for +0.134 bpb. The template surface reaches 15.5% at 1.2092.
 - The 48 MB mixed-vocab path stays closed: ~24k steps, OOM at batch 32.
+- **The parse channel is the compression claim's missing term.** It costs
+  0.4355 bpb at 256 spans; the smallest pack (128) charges 1.1752 total,
+  still worse than the trunk 0.974 and the generative stream ~1.05.
+- The generative bitstream is faithful: 1.2217 payload vs 1.2157 model on
+  the 64 KiB slice, and ~1.047 expected on the full test (model 1.0411).
+- A batched window forward is **not** bit-exact against a growing decode
+  prefix. The encoder must step with the same prefix or the arithmetic
+  decoder desynchronizes. This is a codec invariant.
 
 ## 3. Plan (ordered)
 
 0. **North star — structural LM with exact structural memory.** Target:
    total ≤**1.004 bpb** on the 756 KB test (trunk 0.974 + 0.03), table
    charged once, exact round-trip, ≥15% fully exact lines.
-   - **0.9446 charged PASS; round-trip OK; exact lines 0.056 MISS.**
-     Exactness is an opt-in mode, not the compression objective (§0b).
+   - **0.9446 was event+literal+table only. The parse channel costs
+     0.4355, so the real charged stream is 1.3801. MISS.**
+   - The struct bitstream is ~1.047 payload on the full test, ~1.17 with
+     the 1,024-span pack charged. MISS on the 1.004 target, PASS as a real
+     structural bitstream.
+   - Exactness is an opt-in mode, not the compression objective (§0b).
 1. **T3b0 — smoke** (≤1 min, every code change). Done.
 2. **T3b / T3b2 / T3d — event scale, curve, data.** Done; see §0c.
 3. **P1b — pack table charged.** Done; 256 spans chosen on a file holdout.
 4. **T3g — line exactness.** Measured; kept as an opt-in mode
    (`EXACT-LINES.md`). Do not merge the tables by default.
 5. **T3h-gen — generative LM.** Done: 1.0411 bits/byte at d512+drop+RoPE.
-6. **T3h — arithmetic bitstream. NEXT.**
-   - Emit a self-contained `.cmlz` that decodes to the input with a digest,
-     for both modes. Arithmetic (range) coding over the trained
-     distributions; the pack and model are the header.
-   - Gate: decode digest equals the input; size ≈ the reported bpb;
-     `pytest` covers encode→decode→digest.
-   - Suggested shape: `cml codec encode --model runs/... --in F --out F.cmlz`
-     and `cml codec decode --in F.cmlz --out F`; reuse `codec.py`'s
-     arithmetic coder.
-7. **T3h2 — recipe checks.** Only after the bitstream:
+6. **T3h — arithmetic bitstream.** Done; `CMLZ.md`, `test_cmlz.py`.
+   - Struct: digest PASS, 1.2217 payload on 64 KiB vs 1.2157 model;
+     full-test payload ~1.047. This is the product bitstream.
+   - Events: digest PASS, but 1.5297 on 64 KiB and 1.3801 charged on the
+     full test. Size gate MISS; the parse channel is the missing term.
+   - Invariant: the encoder steps with the same prefix the decoder sees. A
+     batched window forward desynchronizes the arithmetic decoder.
+7. **T3i — settle the compression claim. NEXT.**
+   - Decide explicitly: retire the 0.9446 size claim, or fund a parse model.
+   - A parse model must code segmentation below 0.06 bpb. Measured gap
+     entropy is 4.0 bits/span order-0, ~3.3 bits/span order-1 + span
+     conditioned. The bar is ~10× lower than the measured floor.
+   - Closing the claim is the honest default; then `struct-lm` is the
+     compression product and `literal-lm` is an ablation.
+8. **T3h2 — recipe checks.** Only after T3i:
    - d640×12 + drop + RoPE + 20k (expected small gain, ~2× cost).
    - One dropout sweep (0.05 / 0.15) at d384 to bracket 0.1.
    - Do not run a grid; stop when a branch flattens.
-8. **T3c — factorized event output.** Only if a future gate needs event
+9. **T3c — factorized event output.** Only if a future gate needs event
    headroom; the factorized head lost 1.2% in generative mode.
-9. **PG1/RD1b** — patch-guard breadth and cross-project install. Product
-   hardening, not the blocker.
+10. **PG1/RD1b** — patch-guard breadth and cross-project install. Product
+    hardening, not the blocker.
 
 ## 4. Queue
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3h** | arithmetic bitstream both modes | `cml codec encode/decode` | digest match, size ≈ bpb | 1-2 days |
+| ~~T3h~~ | arithmetic bitstream both modes | `cml codec encode/decode` | struct PASS; events digest PASS | done |
+| **T3i** | retire or fund the parse channel | `CMLZ.md` gap table | explicit decision | 1 h |
 | **T3h2a** | d640+drop+RoPE+20k | `struct-lm --d 640 --layers 12 --steps 20000 --dropout 0.1 --rope` | < 1.0411 | 1 h |
 | **T3h2b** | dropout bracket | `--dropout 0.05/0.15` at d384 | beats 0.1 | 40 min |
 | **T3c** | factorized event head | `--factor` on the best recipe | beats flat | 20 min |
@@ -208,6 +252,9 @@ artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
 - No 48 MB mixed-vocab run; it OOMs at batch 32.
 - No new base training; the frozen trunk is the byte fallback.
 - No claim without an exact round-trip, a digest, or the table charged.
+- No compression claim without the parse channel charged (§0d.6).
+- No batched encoder forward for an autoregressive arithmetic stream; step
+  with the decoder's prefix or the decode desynchronizes.
 - Do not rename the factorized heads back to `type`/`span`/`byte` (§0d.5).
 
 ## 6. Commands
@@ -216,7 +263,7 @@ artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
 cd cml
 uv run pytest tests
 
-# --- compression mode: north-star gate (charged, 256 spans) ---
+# --- compression model: lower bound, NOT the charged codec (1.3801) ---
 uv run cml literal-lm --events-only --event-context \
   --pack runs/a02-256/artifacts/pack.bin --seed 0 \
   --d 192 --layers 4 --heads 4 --steps 10000 --batch 32 --seq 256 \
@@ -241,6 +288,19 @@ uv run cml struct-lm --rope --dropout 0.1 \
   --steps 5 --batch 4 --seq 64 --train-bytes 200000 --test-bytes 50000 \
   --max-new 60 --tag=smoke-rope
 
+# --- bitstream: struct (self-contained with the embed flags) ---
+uv run cml codec encode \
+  --model runs/struct-lm-pack-1024-d512-48m-rope-drop20k/model.pt \
+  --in slice --out slice.cmlz
+uv run cml codec decode --in slice.cmlz --out slice
+
+# --- bitstream: events (digest PASS; size MISS) ---
+uv run cml codec encode \
+  --model runs/struct-arch-p256/model.pt \
+  --byte-model runs/codec-byte-model-code-756752-d448-l8-q2048/model.pt \
+  --in slice --out slice.cmlz
+uv run cml codec decode --in slice.cmlz --out slice
+
 # --- products ---
 uv run cml codebench --repo /home/me/hncm/cml --max-bytes 2000000
 uv run cml tpack --repo /home/me/hncm/cml --out /tmp/cml.tpack --search "def "
@@ -255,10 +315,12 @@ uv run cml patch --base B --diff D --expect E
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
 `runs/struct-lm-<tag>/` (generative model, config, sample). The 256-span pack
 is committed at `runs/a02-256/artifacts/pack.bin`; `runs/a02-1024` is the
-full pack.
+full pack. `cmlz.py` is the container; `reports/cmlz-bench.json` is the 64 KiB
+round-trip measurement.
 
 ## References
 
+- `cml/reports/CMLZ.md`: bitstream format, measured sizes, parse charge.
 - `cml/reports/STRUCT-LM.md`: generative variants, scaling, samples.
 - `cml/reports/EXACT-LINES.md`: exact-line mode and its cost.
 - `cml/reports/PACK-SELECT.md`: file-level pack selection.
