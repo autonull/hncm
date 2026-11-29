@@ -8,9 +8,9 @@ event-only resource path. `TODO9.md` is the research record.
 
 - `98 passed`; T3h is `d8fd163`, T3i is `94d5235` (parent `b3b1578`).
 - Run `cd cml && uv run pytest tests` before touching anything.
-- Read, in order: `cml/reports/CMLZ.md` (the bitstream result),
-  `STRUCT-LM.md`, `EXACT-LINES.md`, `PACK-SELECT.md`,
-  `LITERAL-LMconfirm-p256.md`, `PACK-PROBE-full.md`, and
+- Read, in order: `cml/reports/LEDGER.md` (charged product ledger),
+  `CMLZ.md` (the bitstream result), `STRUCT-LM.md`, `EXACT-LINES.md`,
+  `PACK-SELECT.md`, `PACK-PROBE-full.md`, and
   `products/template-pack/README.md`.
 - Do **not** rerun T1a-T1e, the 48 MB mixed-vocab model, or the closed
   sweeps in §2. Their rows are closed.
@@ -32,10 +32,15 @@ event-only resource path. `TODO9.md` is the research record.
 - **T3h2 closed by budget.** The d384 dropout bracket is 1.0847 / 1.0860
   / 1.0949 (0.05 / 0.10 / 0.15): a tie and a loss.  d640×12 was killed
   at 11 min.  Cost ≈2,000 s, best number unchanged.  No more 20k runs.
-- **Next task: T4 — zero-GPU consolidation.** Build the existing-artifact
-  frontier, close stale claims, and ship the zero-training products.  New
-  compute is capped by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15
-  min by exception, 20k/48 MB/32M+ banned.
+- **T4 done: `LEDGER.md`.** Real wins are repo memory (40x), repo delta
+  (8.3x), the frozen trunk (0.974), and the fast pack as a **speed** mode
+  (0.804 vs 1.265).  Struct/event/template arms are capabilities; the
+  template pack breaks even only at **178 MB**.
+- **Next task: T1a — trunk context and domain.** One ≤2 min inference
+  run: 16 KiB code at chunk sizes 256/512/1024/2048, plus shakespeare
+  and a JSON/log slice.  No training.  New compute is capped by §0e:
+  T0 CPU default, T1 ≤2 min on request, T2 ≤15 min by exception,
+  20k/48 MB/32M+ banned.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -195,6 +200,31 @@ trunk (0.974), repo memory/delta, exact fill-copy, tpack, patch guard,
 MCP, and the `struct-lm` bitstream for existing artifacts.  No new base
 training and no new 20k-step run until a product gate pays for it.
 
+## 0f. Product ledger
+
+`LEDGER.md` is the zero-GPU consolidation.  Charge every table and parse,
+and the rank changes:
+
+| real wins | table | size | baseline |
+|---|---|---:|---:|
+| repo memory | first version | **40.0x** | gzip 6.1x |
+| repo delta | none | **8.3x** | — |
+| frozen trunk | none | **0.974 bpb** | 1.265 control |
+| fast pack | 11,333 B | **0.804 bpb**, 3.19x faster | 1.265 control |
+| copy-lm | pack | **1.56x** | — |
+
+| exactness / research | charged size | note |
+|---|---:|---|
+| struct bitstream | **1.17 bpb** | 1.047 payload; exact |
+| event bitstream | **1.3801 bpb** | parse charged |
+| exact lines | **1.2092 bpb** | 15.5% exact |
+| template install | 1.116 on 79.5 KB | **break-even 178 MB** |
+
+The only products that survive on small inputs are the ones with no learned
+table: repo memory, repo delta, and the trunk.  The structural bitstreams
+are capabilities, not ratio wins.  The fast pack is a speed mode, not a
+ratio mode.
+
 ## 1. Shipped — do not regress
 
 | product | command | measured | tests |
@@ -275,24 +305,32 @@ training and no new 20k-step run until a product gate pays for it.
 7. **T3i — settle the compression claim.** Done: **retired**.
    - The ideal order-1 parse floor is 1.0880 at 128 spans; the shipped
      order-0 gap coder gives 1.1752. The 0.9446 quote is dead.
-   - `struct-lm` is the compression product; `literal-lm` is the ablation
-     that prices the event state.
+   - `struct-lm` is the exact structural bitstream; `literal-lm` is the
+     ablation that prices the event state.  The frozen trunk is the
+     compression product (`LEDGER.md`).
 8. **T3h2 — recipe checks.** Done/closed by budget.
    - Dropout bracket: 0.05/0.10 tie, 0.15 worse. 0.10 stays.
    - d640×12 + drop + RoPE + 20k: **cancelled**, killed at 11 min. The
      existing d640/10k row already loses to d512/20k+drop at 2× params.
    - Cost ≈2,000 s for no best-number move. No more 20k-step runs.
-9. **T4 — zero-GPU consolidation. NEXT.**
-   - Build the compute-vs-bpb frontier from `runs/`; no new training.
-   - Build the exactness-vs-size frontier of `cml tpack` on a held-out
-     repo (CPU).  This is the remaining real lever for exact lines.
-   - Pick the smallest artifact that clears each product gate.
-   - Close the resource budget (§0e) and the retired claims in every
-     report that still quotes 0.9446 or a 20k-only recipe.
-10. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
-    patch-guard breadth, cross-project install, MCP. These are the
-    zero-training products; they do not consume GPU.
-11. **T3c — factorized event output.** Closed; the factorized head lost
+9. **T4 — zero-GPU consolidation.** Done: `LEDGER.md`.
+   - The charged ledger is in §0f: repo memory/delta and the trunk are the
+     real wins; the pack/struct/event/template arms are capabilities.
+   - Template break-even is **178 MB**; below it, the 844 KB table loses.
+   - The compute-vs-bpb frontier is the `runs/struct-lm-*` table; the best
+     artifact per gate is d512+drop+RoPE at 32.2M.
+10. **T1a — trunk context and domain. NEXT, ≤2 min GPU.**
+    - One inference run, no training: trunk bpb on a 16 KiB code slice at
+      chunk sizes 256/512/1024/2048.
+    - Same 16 KiB on shakespeare and a JSON/log slice; is 0.974 code-only?
+    - Pass: a cheaper chunk size or a domain claim, with no regression.
+11. **T4b — template break-even, CPU.**
+    - Score `tpack` on a repo above and below 178 MB; charge the table.
+    - If no real repo crosses 178 MB, keep the template channel opt-in and
+      exact-only, not a compression product.
+12. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
+    patch-guard breadth, cross-project install, MCP.
+13. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.
 
 ## 4. Queue
@@ -303,7 +341,9 @@ training and no new 20k-step run until a product gate pays for it.
 | ~~T3i~~ | retire or fund the parse channel | `CMLZ.md` gap table | **retired; floor 1.0880** | done |
 | ~~T3h2a~~ | d640+drop+RoPE+20k | `struct-lm --d 640 ...` | **cancelled; killed at 11 min** | 0 |
 | ~~T3h2b~~ | dropout bracket | `--dropout 0.05/0.15` at d384 | **tie/worse; 0.10 stays** | done |
-| **T4** | zero-GPU frontier | read `runs/`, `reports/` | smallest artifact per gate | CPU |
+| ~~T4~~ | charged product ledger | `LEDGER.md` | real wins isolated | CPU |
+| **T1a** | trunk context/domain | 16 KiB, chunks 256-2048 | cheaper chunk or domain claim | ≤2 min GPU |
+| **T4b** | template break-even | `tpack` above/below 178 MB | table charged | CPU |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | CPU |

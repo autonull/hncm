@@ -1,0 +1,56 @@
+# Product ledger: charged tables, real wins
+
+Status: 2026-12-01.  Every row charges its table, its parse channel, and
+its baseline.  This is the zero-GPU consolidation (T4) after the neural
+branch was frozen by the resource budget (`TODO12.md` §0e).
+
+## Real wins
+
+| product | table charged | size | baseline | exact |
+|---|---|---:|---:|---|
+| repo memory | first version | **40.0x** | gzip 6.1x | yes |
+| repo delta | none | **8.3x** | — | yes |
+| frozen trunk `-q2048` | none | **0.974 bpb** | 1.265 byte control | no |
+| fast pack + 4.86M trunk | 11,333 B | **0.804 bpb**, 3.19x faster | 1.265 trunk | no |
+| copy-lm | pack | **1.56x** bytes/step | — | 100% |
+
+The repo memory and delta are the only large, exact wins.  The trunk is
+the best ratio.  The fast pack is a **speed** mode: 0.804 beats the 4.86M
+control 1.265, but loses to the 78 MB trunk 0.974.
+
+## Exactness / research, not ratio
+
+| product | table charged | charged size | note |
+|---|---|---:|---|
+| struct bitstream | 11,333 B | **1.17 bpb** | 1.047 payload; exact digest |
+| event bitstream | 2,895 B | **1.3801 bpb** | parse charged |
+| exact lines | 11,950 B | **1.2092 bpb** | 15.5% exact |
+| template install | 844 KB | 1.116 on 79.5 KB; **break-even 178 MB** | table uncharged in `TPACK-SCORE.md` |
+| pack probe | 11,333 B | **1.316** with parse | 0.804 with free ids |
+
+The template pack's net gain is 0.038 bpb before its table.  The 844 KB
+table is `8*844,000/N` bpb, so the break-even size is
+`8*844,000/0.038 ≈ 178 MB`.  On the 79.5 KB install test the table alone
+is 10.6 bpb.  It pays only on repos above ~178 MB.
+
+## Failures to retire
+
+| claim | why |
+|---|---|
+| event compression 0.9446 | omits the parse channel; real 1.3801 |
+| pack probe 0.804 as a codec | free span ids; real 1.316 with parse |
+| logdelta vs gzip | gzip is 2.6x/3.1x smaller on real logs |
+| template install 1.116 | table uncharged; break-even 178 MB |
+| 1.004 north star | parse floor 1.088 > 1.004 |
+
+## Read
+
+- The recurring defect is the **uncharged table or parse**.  Charge it and
+  the rank changes.
+- The only products that survive on small inputs are the ones with no
+  learned table: repo memory, repo delta, and the frozen trunk.
+- The structural bitstreams are **capabilities**: exact digest, structural
+  memory, generation.  They are not compression-ratio wins.
+- The next cheap question is the trunk itself: does its 0.974 improve with
+  context or degrade off-domain?  That is a ≤2 min inference run, no
+  training.
