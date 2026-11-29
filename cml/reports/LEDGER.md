@@ -44,6 +44,18 @@ no cheap random-access win.
 CMLP stores the smaller and adds 10 B.  On 4 KiB prose it stores gzip
 (1,967 B / 3.842 bpb).  The struct arm is exact; see `CMLP.md`.
 
+Struct speed-size on 4 KiB code: pack 256 **1,187 B / 2.318 bpb / 8.0 s /
+4.9M**; pack 1,024 **1,099 B / 2.146 bpb / 13.0 s / 32.2M**.  The
+1,024 arm is 8% smaller and 1.6x slower; the 256 arm is the fast mode.
+
+### Template break-even
+
+The largest local code corpus is the 90 MB version history in
+`REPO-MEMORY.md`.  The 844 KB template table is 0.075 bpb there; the net
+gain is 0.038 bpb, so it still loses by 0.037.  No local corpus crosses
+the 178 MB break-even.  Keep the template channel exact-only, not a
+compression product.
+
 ## Exactness / research, not ratio
 
 | product | table charged | charged size | note |

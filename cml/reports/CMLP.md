@@ -28,6 +28,17 @@ magic CMLP (4) | version (1) | arm (1) | n (4) | payload
 - The struct arm is exact; the digest is in the `cmlz` header.  The gzip
   arm is exact by zlib.
 
+### Struct speed-size (4 KiB code)
+
+| pack | model params | stream B | bpb | seconds |
+|---|---:|---:|---:|---:|
+| 256 | 4.9M | 1,187 | 2.318 | **8.0** |
+| **1,024** | 32.2M | **1,099** | **2.146** | 13.0 |
+
+The 1,024 arm is 8% smaller, 1.6x slower, and 6.6x larger in model
+memory.  The 1,024 is the default; the 256 is the fast arm when latency
+or GPU memory matters more than 8% bytes.
+
 ## Read
 
 - The product is an **installed code codec with a general fallback**, not a

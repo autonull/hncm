@@ -45,11 +45,17 @@ event-only resource path. `TODO9.md` is the research record.
   1,508**; 16 KiB code: **3,275 vs 4,582**; 4 KiB prose: gzip wins.
   The code arm is exact; see `CMLP.md`.  This is a real zero-training
   product.
-- **Next task: T4b — template break-even.** CPU only: score `tpack` on a
-  repo above and below 178 MB, charge the 844 KB table.  If no real repo
-  crosses it, keep the template channel exact-only.  New compute is capped
-  by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15 min by exception,
-  20k/48 MB/32M+ banned.
+- **T4b done: the template table does not pay locally.** The largest local
+  code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
+  the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
+  stays exact-only.
+- **CMLP speed-size:** pack 256 is 1,187 B / 2.318 bpb / 8.0 s / 4.9M;
+  pack 1,024 is 1,099 B / 2.146 bpb / 13.0 s / 32.2M.  The 1,024 is the
+  ratio default; the 256 is the fast arm.
+- **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
+  CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
+  compute is capped by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15
+  min by exception, 20k/48 MB/32M+ banned.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -341,12 +347,11 @@ ratio mode.
     - Stores the smaller of the struct stream and gzip plus 10 B.
     - Code 4 KiB: 1,109 vs 1,508; 16 KiB: 3,275 vs 4,582.
     - Prose 4 KiB: gzip wins.  The code arm is exact.
-12. **T4b — template break-even. NEXT, CPU.**
-    - Score `tpack` on a repo above and below 178 MB; charge the table.
-    - If no real repo crosses 178 MB, keep the template channel opt-in and
-      exact-only, not a compression product.
-13. **T5 — product hardening, CPU-only.** Repo memory/delta, tpack,
-    patch-guard breadth, cross-project install, MCP.
+12. **T4b — template break-even.** Done; no local corpus crosses 178 MB.
+    - The 90 MB history makes the 844 KB table 0.075 bpb; gain 0.038.
+    - Keep the template channel exact-only, not a compression product.
+13. **T5 — product hardening. NEXT, CPU-only.** Repo memory/delta,
+    CMLP fast arm, patch-guard breadth, cross-project install, MCP.
 14. **T3c — factorized event output.** Closed; the factorized head lost
     1.2% in generative mode. Reopen only with a paid product gate.
 
@@ -361,7 +366,7 @@ ratio mode.
 | ~~T4~~ | charged product ledger | `LEDGER.md` | real wins isolated | CPU |
 | ~~T1a~~ | trunk context/domain | 16 KiB, chunks 256-2048 | code-only; 2,048 best | done |
 | ~~T1b~~ | CMLP portfolio | `cml cmlp encode/decode` | exact; code wins gzip | done |
-| **T4b** | template break-even | `tpack` above/below 178 MB | table charged | CPU |
+| ~~T4b~~ | template break-even | `tpack` above/below 178 MB | **no local corpus pays** | done |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | CPU |
