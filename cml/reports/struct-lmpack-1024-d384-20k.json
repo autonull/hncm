@@ -1,0 +1,16 @@
+{
+ "pack": "runs/a02-1024/artifacts/pack.bin",
+ "spans": 1024,
+ "byte_only": false,
+ "factor": false,
+ "modern": false,
+ "params": 14774016,
+ "train_tokens": 16850810,
+ "test_tokens": 399676,
+ "val_bits_per_token": 2.3389079561865787,
+ "val_bits_per_byte": 1.2352862976203922,
+ "roundtrip": true,
+ "digest": "05dc8225931ea33bc5c9797c80f0decceb4e7bfc471aa3e245be850c950ac059",
+ "seconds": 599.7806067466736,
+ "seed": 0
+}

@@ -4,16 +4,22 @@ The stream is a greedy longest-match parse of bytes.  Each pack span is one
 token; each unmatched byte is one byte token.  The model predicts every next
 token (spans and bytes), so it trains and generates end-to-end.  A span token
 expands deterministically to its bytes, so generated streams decode to text.
+
+Two heads are available.  The flat head is one softmax over spans + bytes.
+The factorized head decides span-vs-byte first, then the symbol, which makes
+the structural decision explicit and keeps the two distributions separate.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
 import cml
@@ -44,12 +50,130 @@ def byte_stream(data: bytes) -> torch.Tensor:
     return torch.from_numpy(np.frombuffer(data, dtype=np.uint8).astype(np.int64))
 
 
+class RMSNorm(nn.Module):
+    def __init__(self, d: int, eps: float = 1e-6):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(d))
+        self.eps = eps
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        scale = torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
+        return x * scale * self.weight
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, d: int):
+        super().__init__()
+        h = int(d * 8 / 3 / 8) * 8
+        self.w1 = nn.Linear(d, h, bias=False)
+        self.w3 = nn.Linear(d, h, bias=False)
+        self.w2 = nn.Linear(h, d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.w2(F.silu(self.w1(x)) * self.w3(x))
+
+
+class ModernBlock(nn.Module):
+    """Pre-RMSNorm attention plus a SwiGLU MLP."""
+
+    def __init__(self, d: int, heads: int):
+        super().__init__()
+        self.heads = heads
+        self.ln1 = RMSNorm(d)
+        self.qkv = nn.Linear(d, 3 * d, bias=False)
+        self.proj = nn.Linear(d, d, bias=False)
+        self.ln2 = RMSNorm(d)
+        self.mlp = SwiGLU(d)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        b, t, d = x.shape
+        qkv = self.qkv(self.ln1(x))
+        q, k, v = qkv.chunk(3, dim=-1)
+        shape = (b, t, self.heads, d // self.heads)
+        q, k, v = (z.view(shape).transpose(1, 2) for z in (q, k, v))
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        y = y.transpose(1, 2).reshape(b, t, d)
+        x = x + self.proj(y)
+        return x + self.mlp(self.ln2(x))
+
+
+class ModernTrunk(nn.Module):
+    """Same interface as cml.Trunk with modern blocks and a tied head."""
+
+    def __init__(self, vocab: int, d: int, layers: int, heads: int, seq: int):
+        super().__init__()
+        self.tok = nn.Embedding(vocab, d)
+        self.pos = nn.Embedding(seq, d)
+        self.blocks = nn.ModuleList(ModernBlock(d, heads) for _ in range(layers))
+        self.ln = RMSNorm(d)
+        nn.init.normal_(self.tok.weight, std=0.02)
+        nn.init.normal_(self.pos.weight, std=0.02)
+
+    def hidden(self, x: torch.Tensor) -> torch.Tensor:
+        if x.size(1) > self.pos.num_embeddings:
+            raise ValueError("sequence is longer than the position table")
+        h = self.tok(x) + self.pos.weight[: x.size(1)]
+        for block in self.blocks:
+            h = block(h)
+        return self.ln(h)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return F.linear(self.hidden(x), self.tok.weight)
+
+
+class FactorLM(nn.Module):
+    """Causal body plus a span-vs-byte gate and two symbol heads."""
+
+    def __init__(
+        self, vocab: int, nspans: int, d: int, layers: int, heads: int, seq: int
+    ):
+        super().__init__()
+        self.body = cml.Trunk(vocab, d, layers, heads, seq)
+        self.kind = nn.Linear(d, 2, bias=False)
+        self.span_head = nn.Linear(d, nspans, bias=False)
+        self.byte_head = nn.Linear(d, 256, bias=False)
+
+    def heads(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        h = self.body.hidden(x)
+        return self.kind(h), self.span_head(h), self.byte_head(h)
+
+
+def token_ce(
+    model: nn.Module, x: torch.Tensor, nspans: int, factor: bool
+) -> torch.Tensor:
+    """Per-target-token cross entropy in nats."""
+    inp, tgt = x[:, :-1], x[:, 1:]
+    if not factor:
+        logits = model(inp)
+        return F.cross_entropy(
+            logits.reshape(-1, logits.size(-1)),
+            tgt.reshape(-1),
+            reduction="none",
+        ).reshape(tgt.shape)
+    itype, ispan, ibyte = model.heads(inp)
+    is_byte = tgt >= nspans
+    ce_type = F.cross_entropy(
+        itype.reshape(-1, 2), is_byte.reshape(-1).long(), reduction="none"
+    ).reshape(tgt.shape)
+    span_t = torch.where(is_byte, torch.zeros_like(tgt), tgt)
+    byte_t = torch.where(is_byte, tgt - nspans, torch.zeros_like(tgt))
+    ce_span = F.cross_entropy(
+        ispan.reshape(-1, nspans), span_t.reshape(-1), reduction="none"
+    ).reshape(tgt.shape)
+    ce_byte = F.cross_entropy(
+        ibyte.reshape(-1, 256), byte_t.reshape(-1), reduction="none"
+    ).reshape(tgt.shape)
+    return ce_type + torch.where(is_byte, ce_byte, ce_span)
+
+
 def train(
-    model: cml.Trunk,
+    model: nn.Module,
     wins: torch.Tensor,
     steps: int,
     batch: int,
     lr: float,
+    nspans: int,
+    factor: bool,
 ) -> float:
     opt = torch.optim.AdamW(
         model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.1
@@ -70,10 +194,7 @@ def train(
         idx = torch.randint(0, wins.size(0), (batch,))
         x = wins[idx].cuda(non_blocking=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            logits = model(x[:, :-1])
-            loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)), x[:, 1:].reshape(-1)
-            )
+            loss = token_ce(model, x, nspans, factor).mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -83,45 +204,57 @@ def train(
     return time.time() - started
 
 
-def bits(model: cml.Trunk, ids: torch.Tensor, seq: int, batch: int) -> float:
+def bits(
+    model: nn.Module,
+    ids: torch.Tensor,
+    seq: int,
+    batch: int,
+    nspans: int,
+    factor: bool,
+) -> float:
     wins = ids.unfold(0, seq + 1, seq).contiguous()
     model.eval()
     total = 0.0
     with torch.no_grad():
         for x in wins.split(batch):
             x = x.cuda()
-            logits = model(x[:, :-1])
-            ce = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
-                x[:, 1:].reshape(-1),
-                reduction="none",
-            )
+            ce = token_ce(model, x, nspans, factor)
             total += float(ce.double().sum()) / math.log(2)
     return total
 
 
 @torch.no_grad()
 def generate(
-    model: cml.Trunk,
+    model: nn.Module,
     prompt: bytes,
     units: tuple[bytes, ...],
-    nspans: int,
     seq: int,
     max_new: int,
     temperature: float,
     top_k: int,
     byte_only: bool,
+    factor: bool,
 ) -> bytes:
     model.eval()
+    nspans = len(units)
     ids = byte_stream(prompt) if byte_only else encode(prompt, units)
     out = ids.tolist()
     for _ in range(max_new):
         ctx = torch.tensor(out[-seq:], dtype=torch.long).cuda()[None]
-        logits = model(ctx)[0, -1].float() / max(temperature, 1e-6)
+        if factor:
+            h = model.body.hidden(ctx)[0, -1].float()
+            ptype = torch.softmax(model.kind(h) / max(temperature, 1e-6), -1)
+            is_byte = int(torch.multinomial(ptype, 1))
+            head = model.byte_head(h) if is_byte else model.span_head(h)
+            logits = head / max(temperature, 1e-6)
+            off = nspans if is_byte else 0
+        else:
+            logits = model(ctx)[0, -1].float() / max(temperature, 1e-6)
+            off = 0
         if top_k > 0:
             cut = torch.topk(logits, min(top_k, logits.numel())).values[-1]
             logits[logits < cut] = float("-inf")
-        nxt = int(torch.multinomial(torch.softmax(logits, -1), 1))
+        nxt = int(torch.multinomial(torch.softmax(logits, -1), 1)) + off
         out.append(nxt)
     return bytes(out) if byte_only else decode(out, units)
 
@@ -144,43 +277,63 @@ def run(
     temperature: float = 0.8,
     top_k: int = 40,
     byte_only: bool = False,
+    factor: bool = False,
+    modern: bool = False,
 ) -> int:
     torch.manual_seed(seed)
     units = tuple(e.data for e in cml.read_pack(pack_path))
+    nspans = len(units)
     corpus = cml.code_scale_corpus(48_000_000)
     train_data = corpus.train[:train_bytes]
     test_data = corpus.test[:test_bytes]
     tr_ids = byte_stream(train_data) if byte_only else encode(train_data, units)
     te_ids = byte_stream(test_data) if byte_only else encode(test_data, units)
     seq = max(2, min(seq, tr_ids.numel() - 1))
-    vocab = 256 if byte_only else len(units) + 256
+    vocab = 256 if byte_only else nspans + 256
     wins = cml.windows(tr_ids, seq)
-    model = cml.Trunk(vocab, d, layers, heads, seq).cuda()
+    body_cls = ModernTrunk if modern else cml.Trunk
+    model = (
+        body_cls(vocab, d, layers, heads, seq)
+        if not factor
+        else FactorLM(vocab, nspans, d, layers, heads, seq, modern)
+    ).cuda()
+    label = "bytes" if byte_only else f"pack-{nspans}+bytes"
+    win = "factor" if factor else "flat"
+    win += "+modern" if modern else ""
     print(
-        f"struct-lm: {'bytes' if byte_only else f'{len(units)} spans + bytes'}, "
-        f"{len(tr_ids):,} train / {len(te_ids):,} test tokens, "
-        f"vocab {vocab}",
+        f"struct-lm: {label}, {win} head, {len(tr_ids):,} train / "
+        f"{len(te_ids):,} test tokens, vocab {vocab}",
         flush=True,
     )
-    secs = train(model, wins, steps, batch, lr)
-    total_bits = bits(model, te_ids, seq, batch)
+    secs = train(model, wins, steps, batch, lr, nspans, factor)
+    total_bits = bits(model, te_ids, seq, batch, nspans, factor)
     n = max(len(test_data), 1)
     roundtrip = decode(te_ids, units) == test_data if not byte_only else True
-    digest = __import__("hashlib").sha256(test_data).hexdigest()
+    digest = hashlib.sha256(test_data).hexdigest()
     sample = generate(
-        model, prompt, units, len(units), seq, max_new, temperature, top_k, byte_only
+        model,
+        prompt,
+        units,
+        seq,
+        max_new,
+        temperature,
+        top_k,
+        byte_only,
+        factor,
     )
     if tag:
         run_dir = cml.RUNS / f"struct-lm-{tag}"
         run_dir.mkdir(parents=True, exist_ok=True)
         cfg = {
             "pack": str(pack_path),
-            "units": None if byte_only else len(units),
+            "units": None if byte_only else nspans,
             "d": d,
             "layers": layers,
             "heads": heads,
             "seq": seq,
             "byte_only": byte_only,
+            "factor": factor,
+            "modern": modern,
             "prompt": prompt.decode("utf-8", "replace"),
             "seed": seed,
         }
@@ -190,17 +343,16 @@ def run(
     lines = [
         "# Structural LM: pack-token generation",
         "",
-        f"- pack `{pack_path}`: {len(units):,} spans; vocab {vocab}",
+        f"- pack `{pack_path}`: {nspans:,} spans; vocab {vocab}",
         f"- {'byte-only control' if byte_only else 'span + byte tokens'}, "
-        f"d{d} x {layers} x {heads}, seq {seq}, batch {batch}, "
+        f"{win} head, d{d} x {layers} x {heads}, seq {seq}, batch {batch}, "
         f"{steps} steps, seed {seed}",
         f"- train {len(train_data):,} B / {len(tr_ids):,} tokens; "
         f"test {n:,} B / {len(te_ids):,} tokens",
         "",
-        "| variant | params | val bits/token | val bits/byte | seconds |",
-        "|---|---:|---:|---:|---:|",
-        f"| {'bytes' if byte_only else f'pack-{len(units)}+bytes'} | "
-        f"{sum(p.numel() for p in model.parameters()):,} | "
+        "| variant | head | params | val bits/token | val bits/byte | seconds |",
+        "|---|---|---:|---:|---:|---:|",
+        f"| {label} | {win} | {sum(p.numel() for p in model.parameters()):,} | "
         f"{total_bits / max(len(te_ids), 1):.4f} | {total_bits / n:.4f} | "
         f"{secs:.0f} |",
         "",
@@ -216,10 +368,10 @@ def run(
         "",
         "- The model predicts every next token over the parsed stream; span",
         "  tokens expand to their bytes, so generation decodes end-to-end.",
+        "- The factorized head predicts span-vs-byte first, then the symbol,",
+        "  so the structural decision is explicit.",
         "- val bits/byte is the code length of the test under this variant;",
         "  it is not the charged compression metric (that is `literal-lm`).",
-        "- Compare the pack variant against the byte-only control at the same",
-        "  params, data, and steps. One variable: the vocabulary.",
         "",
         f"Took {secs:.0f} s on one GPU.",
         "",
@@ -230,8 +382,10 @@ def run(
         cml.REPORTS / f"struct-lm{tag}.json",
         {
             "pack": str(pack_path),
-            "spans": len(units),
+            "spans": nspans,
             "byte_only": byte_only,
+            "factor": factor,
+            "modern": modern,
             "params": sum(p.numel() for p in model.parameters()),
             "train_tokens": len(tr_ids),
             "test_tokens": len(te_ids),

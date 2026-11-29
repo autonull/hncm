@@ -8879,6 +8879,8 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("--temperature", type=float, default=0.8)
     sl.add_argument("--top-k", type=int, default=40)
     sl.add_argument("--byte-only", action="store_true")
+    sl.add_argument("--factor", action="store_true")
+    sl.add_argument("--modern", action="store_true")
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -9352,6 +9354,8 @@ def main(argv: list[str] | None = None) -> int:
             a.temperature,
             a.top_k,
             a.byte_only,
+            a.factor,
+            a.modern,
         )
     if a.cmd == "tpack":
         import tpack
