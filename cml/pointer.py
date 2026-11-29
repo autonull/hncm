@@ -13,6 +13,7 @@ has a uniform prior.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import random
@@ -913,7 +914,11 @@ class PointerCodec:
         return bytes(out)
 
     def decode(
-        self, blob: bytes, nbytes: int, limit: int | None = None, trace: bool = False
+        self,
+        blob: bytes,
+        nbytes: int | None = None,
+        limit: int | None = None,
+        trace: bool = False,
     ) -> bytes | tuple[bytes, list[tuple[int, int, int]]]:
         count = struct.unpack_from("<I", blob, 0)[0]
         lens = []
@@ -940,8 +945,10 @@ class PointerCodec:
                     spans.extend((a + off, b + off, s) for a, b, s in chunk_spans)
             if limit is not None and units >= limit:
                 break
-        if len(out) > nbytes:
+        if nbytes is not None and len(out) > nbytes:
             raise ValueError("pointer: overshot the frame length")
+        if nbytes is not None and limit is None and len(out) != nbytes:
+            raise ValueError("pointer: frame is short")
         if trace:
             return bytes(out), spans
         return bytes(out)
@@ -985,3 +992,27 @@ def load_model(path: Path, device: str = "cuda") -> PointerLM:
 def load_losses(path: Path) -> list[float]:
     data = torch.load(path, map_location="cpu", weights_only=False)
     return [float(x) for x in data.get("losses", [])]
+
+
+def load_run(run: Path) -> tuple[PointerLM, codec.Lexicon, dict]:
+    """Load an installed pointer pack: model, lexicon, and run metrics."""
+    metrics = json.loads((run / "metrics.json").read_text())
+    lex = codec.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
+    return load_model(run / "model.pt"), lex, metrics
+
+
+def roundtrip(pc: PointerCodec, data: bytes) -> dict:
+    """Encode and decode `data`; return exactness, copy fraction, B/decision."""
+    parse, covered = codec.greedy_parse(data, pc.lex)
+    blob = pc.encode(data)
+    exact = pc.decode(blob, len(data)) == data
+    decisions = len(parse)
+    return {
+        "bytes": len(data),
+        "frame": len(blob),
+        "exact": exact,
+        "spans": sum(1 for s in parse if s >= 0),
+        "copy_fraction": covered / max(len(data), 1),
+        "decisions": decisions,
+        "B_per_decision": len(data) / max(decisions, 1),
+    }

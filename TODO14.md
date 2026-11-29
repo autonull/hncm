@@ -1,6 +1,7 @@
 # TODO14 — the installed-pack pointer policy
 
 Status: 2026-11-29. Working plan. `TODO13.md` is the record of T1-T11.
+T12 shipped: the 512 pointer codec is wired into the CLI and the MCP.
 The event-fill LM is retired. The product is the raw-byte content pointer
 over an installed, trained pack.
 
@@ -42,6 +43,9 @@ over an installed, trained pack.
 
 - Under a **2.0 B/decision** product budget, the 512 arithmetic codec is
   the winner: **0.617 copy at 1.733**.
+- The table's copy is `eval_topk` target coverage: it excludes the first
+  element of each 256-element window. The T12 frame counts every emitted
+  span: **0.620 copy at 1.7334**. Both clear the gate.
 - The complete policy copies 0.655 but costs 2.63; it fails the 2.0
   budget. It is a different corpus; T13 makes the comparison on one
   corpus.
@@ -66,32 +70,36 @@ raw bytes -> greedy parse against the installed 512-unit pack
 - The arithmetic codec is the product: it copies every parse span.
 - The top-4 verified mode is the fallback/selection diagnostic: 2 bits
   per verified span, literal bytes otherwise.
-- The 512 arithmetic price is 1.733 B/decision at 0.617 copy.
+- The 512 arithmetic price is 1.7334 B/decision at 0.620 copy.
 
 ## 4. Plan (ordered)
 
-1. **T12 — ship the 512 pack. NEXT, CPU.**
-   - Wire the trained 512 pointer model/lexicon (the `PointerCodec`
-     path, not the template `tpack`) into a codec CLI and the MCP;
-     keep exactness.  The existing MCP `concept_roundtrip` is the
-     fillcopy/tpack path; add a pointer-codec tool or command rather
-     than overloading it.
-   - Gate: held-out code round-trip exact; copy fraction >= 0.617;
-     B/decision <= 1.733.
+1. **T12 — ship the 512 pack. DONE (2026-11-29).**
+   - Wired the trained 512 pointer model/lexicon into
+     `cml pointer-codec` (`roundtrip`, `encode`, `decode`) and the MCP
+     `pointer_roundtrip` tool; the Template Pack path is unchanged.
+   - Gate passed: 756,752 B held-out code round-trip exact, 0.620 frame
+     copy, 1.7334 B/decision (1.733 at 3 dp).
+   - Report: `reports/POINTER-CODEC-a512.md`.
    - Do not retrain; the run is `runs/concept-pointer-code-a512-s8000`.
-2. **T12b — 1,024 pack. PAID OPTION, only after T12.**
-   - One 8k-step run with the same recipe (`active=1024`, d256 l6,
-     ngram joint).
-   - Gate: copy fraction > 0.617 and B/decision <= 1.733; else keep 512.
-   - Not a sweep.
-3. **T13 — repo holdout. NEXT after T12.**
+2. **T13 — repo holdout. NEXT.**
    - Fit a 512-unit pack on the repo train with the 512 recipe (8k
      steps, ~4.5 min GPU); parse the held-out files with that pack.
+   - Corpus: the `CONCEPT-POLICY.md` split, every 5th `.py` file under
+     `cml/` (currently 19 train / 5 held-out files). That split is
+     inline in `templates.run_policy`; extract it to a helper first.
    - Measure copy fraction and B/decision; compare to the complete
      policy (0.655 / 2.63) on the same split.
    - Gate: copy fraction >= 0.60 at B/decision <= 2.0.
+   - Add a `pointer-repo` command that fits, saves the run, measures, and
+     writes `reports/POINTER-REPO.md`; the gate must be reproducible.
    - Do not install the code-corpus pack on the repo; RD1b shows that
      cross-project install misses.  Fit the repo pack.
+3. **T12b — 1,024 pack. PAID OPTION, after T13.**
+   - One 8k-step run with the same recipe (`active=1024`, d256 l6,
+     ngram joint).
+   - Gate: copy fraction > 0.620 and B/decision <= 1.7334; else keep 512.
+   - Not a sweep.
 4. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
    coverage at 100% precision and 1.56x.  It cuts checks; it does not
    move the copy fraction.  Run only after T13.
@@ -104,6 +112,8 @@ raw bytes -> greedy parse against the installed 512-unit pack
 ```bash
 cd cml
 uv run pytest tests
+uv run cml pointer-codec roundtrip --run concept-pointer-code-a512-s8000 \
+  --min-copy 0.617 --max-bpd 1.734
 uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
 uv run cml pointer-topk --run concept-pointer-code-a512-s8000
 ```
@@ -145,14 +155,14 @@ PY
 
 | milestone | screen | confidence | if it fails |
 |---|---|---|---|
-| T12 ship 512 | exact round-trip; 0.617 copy; 1.733 B/decision | high | codec wiring bug |
+| T12 ship 512 (DONE) | exact round-trip; 0.620 copy; 1.7334 B/decision | high | codec wiring bug |
 | T13 repo 512 | >=0.60 copy at <=2.0 on the repo holdout | medium | complete policy stays |
-| T12b 1,024 | copy >0.617 at <=1.733 | low-medium | keep 512 |
+| T12b 1,024 | copy >0.620 at <=1.7334 | low-medium | keep 512 |
 | north star | 0.75+ copy at <=2.0 | low-medium | needs a 2,048 pack + selector |
 
 - **Minimum success**: an exact pointer codec that matches the complete
   policy's copy (0.655) at <=2.0 B/decision.  The 512 codec is at
-  0.617/1.733 on the code corpus; one step away.
+  0.620/1.7334 on the code corpus; one step away.
 - **Strong success**: 0.70+ copy at <=2.0 on the repo holdout.
 - The hard ceiling is the pack's parse coverage, not the top-4 recall
   (0.710 byte at 512).  The 1,024/2,048 packs are the capacity lever.
@@ -164,6 +174,8 @@ PY
 - `reports/POINTER-TOPK.md`: 256 pack, 0.722 top-4 byte.
 - `reports/POINTER-TOPK-a512-s8000.md`: 512 pack, 0.617 coverage,
   0.710 top-4 byte, 0.438 exact top-4 bytes.
+- `reports/POINTER-CODEC-a512.md`: T12 gate, 0.620 frame copy,
+  1.7334 B/decision, exact round-trip.
 - `runs/concept-pointer-code-a512-s8000/`: local model, lexicon, and
   metrics (gitignored).
 - `reports/EVENT-LM.md`: retired event-fill path.

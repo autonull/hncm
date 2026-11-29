@@ -8754,20 +8754,24 @@ def recorded_report() -> int:
     return 0
 
 
-def run_pointer_topk(run_id: str) -> int:
-    import codec
-    import pointer
-
-    run = RUNS / run_id
-    metrics = json.loads((run / "metrics.json").read_text())
-    lex = codec.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
-    model = pointer.load_model(run / "model.pt")
+def _pointer_test(metrics: dict) -> bytes:
+    """The held-out slice that the run measured; refuse a different corpus."""
     corpus = code_corpus()
     if corpus.sha != metrics["corpus_sha"]:
         corpus = code_scale_corpus(metrics["train_bytes"] + metrics["test_bytes"])
     if corpus.train_sha != metrics["train_sha"]:
-        raise SystemExit("pointer-topk: corpus train sha mismatch")
-    data = corpus.test[: metrics["test_bytes"]]
+        raise SystemExit("pointer: corpus train sha mismatch")
+    return corpus.test[: metrics["test_bytes"]]
+
+
+def run_pointer_topk(run_id: str) -> int:
+    import pointer
+
+    run = RUNS / run_id
+    metrics = json.loads((run / "metrics.json").read_text())
+    lex = codec_mod.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
+    model = pointer.load_model(run / "model.pt")
+    data = _pointer_test(metrics)
     res = pointer.eval_topk(model, data, lex)
     coverage = res["span_bytes"] / max(len(data), 1)
     rows = "\n".join(
@@ -8804,6 +8808,49 @@ def run_pointer_topk(run_id: str) -> int:
     )
     print(text)
     return 0
+
+
+def run_pointer_codec(
+    op: str,
+    run_id: str,
+    src: Path | None = None,
+    dst: Path | None = None,
+    min_copy: float | None = None,
+    max_bpd: float | None = None,
+) -> int:
+    """Encode, decode, or gate-check with the installed pointer pack."""
+    import pointer
+
+    model, lex, metrics = pointer.load_run(RUNS / run_id)
+    pc = pointer.PointerCodec(model, lex, half=True)
+    if op == "encode":
+        blob = pc.encode(src.read_bytes())
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(blob)
+        print(f"pointer-codec: encoded {src} -> {dst} ({len(blob):,} B)")
+        return 0
+    if op == "decode":
+        data = pc.decode(src.read_bytes())
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+        print(f"pointer-codec: decoded {src} -> {dst} ({len(data):,} B)")
+        return 0
+    data = src.read_bytes() if src is not None else _pointer_test(metrics)
+    res = pointer.roundtrip(pc, data)
+    print(
+        f"pointer-codec: {run_id}: {res['bytes']:,} B -> {res['frame']:,} B "
+        f"({res['B_per_decision']:.3f} B/decision), "
+        f"{res['copy_fraction']:.3f} copy, {res['spans']:,} spans, "
+        f"round-trip {'EXACT' if res['exact'] else 'FAIL'}"
+    )
+    failed = not res["exact"]
+    if min_copy is not None:
+        print(f"  copy >= {min_copy:.3f}: {res['copy_fraction'] >= min_copy}")
+        failed |= res["copy_fraction"] < min_copy
+    if max_bpd is not None:
+        print(f"  B/decision <= {max_bpd:.3f}: {res['B_per_decision'] <= max_bpd}")
+        failed |= res["B_per_decision"] > max_bpd
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -9086,6 +9133,18 @@ def main(argv: list[str] | None = None) -> int:
         row.add_argument("--max-n", type=int, default=6)
     ptk = sub.add_parser("pointer-topk")
     ptk.add_argument("--run", default="concept-pointer-code-p5m-s8000")
+    pcd = sub.add_parser("pointer-codec")
+    pcds = pcd.add_subparsers(dest="op", required=True)
+    pcr = pcds.add_parser("roundtrip")
+    pcr.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    pcr.add_argument("--in", dest="input", type=Path)
+    pcr.add_argument("--min-copy", type=float)
+    pcr.add_argument("--max-bpd", type=float)
+    for name in ("encode", "decode"):
+        row = pcds.add_parser(name)
+        row.add_argument("--run", default="concept-pointer-code-a512-s8000")
+        row.add_argument("--in", dest="input", type=Path, required=True)
+        row.add_argument("--out", type=Path, required=True)
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9357,6 +9416,7 @@ def main(argv: list[str] | None = None) -> int:
     ms = sub.add_parser("mcp")
     ms.add_argument("--index", type=Path)
     ms.add_argument("--pack", type=Path, action="append", default=[])
+    ms.add_argument("--run", type=Path, action="append", default=[])
     a = p.parse_args(argv)
     if a.cmd == "selftest":
         return selftest()
@@ -9607,6 +9667,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     if a.cmd == "pointer-topk":
         return run_pointer_topk(a.run)
+    if a.cmd == "pointer-codec":
+        if a.op == "roundtrip":
+            return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)
+        return run_pointer_codec(a.op, a.run, a.input, a.out)
     if a.cmd == "concept-codec":
         import tpack
 
@@ -9908,7 +9972,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "mcp":
         import mcp_server
 
-        return mcp_server.run(a.index, a.pack)
+        return mcp_server.run(a.index, a.pack, a.run)
     p.print_help()
     return 1
 

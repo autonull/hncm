@@ -5,6 +5,7 @@ Resources: every file as `repo://<path>` (latest) or `repo://<path>@<n>`.
 With `--pack`, also serves Template Packs as `template://<name>`
 (pinned version `template://<name>@<sha256>`) plus `pack_search` and
 `concept_roundtrip` (exact encode/decode of one indexed file).
+With `--run`, also serves the installed pointer pack `pointer_roundtrip`.
 Every read decodes the exact chain and checks its SHA; search is exact text.
 Run: `uv run cml mcp --index <repo-index>`.
 """
@@ -113,6 +114,26 @@ PACK_TOOLS = [
 ]
 
 
+POINTER_TOOLS = [
+    {
+        "name": "pointer_roundtrip",
+        "description": (
+            "Encode and decode one indexed file with an installed pointer pack; "
+            "exact or refusal, with the copy fraction and B/decision."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string"},
+                "path": {"type": "string"},
+                "version": {"type": "integer", "default": -1},
+            },
+            "required": ["run", "path"],
+        },
+    },
+]
+
+
 class Packs:
     def __init__(self, paths: list[Path]):
         self.paths = {}
@@ -152,6 +173,25 @@ class Packs:
 
     def search(self, name: str, query: bytes, limit: int = 20) -> list[dict]:
         return tpack.search(self.pack(name), query, limit)
+
+
+class Runs:
+    def __init__(self, paths: list[Path]):
+        self.paths = {}
+        for path in paths:
+            if path.name in self.paths:
+                raise SystemExit(f"mcp: duplicate run name {path.name}")
+            self.paths[path.name] = path
+        self._runs = {}
+
+    def load(self, name: str):
+        if name not in self.paths:
+            raise KeyError(name)
+        if name not in self._runs:
+            import pointer
+
+            self._runs[name] = pointer.load_run(self.paths[name])
+        return self._runs[name]
 
 
 class Index:
@@ -341,7 +381,11 @@ def read_resource(index: Index | None, uri: str, packs: Packs | None = None) -> 
 
 
 def call(
-    index: Index | None, name: str, args: dict, packs: Packs | None = None
+    index: Index | None,
+    name: str,
+    args: dict,
+    packs: Packs | None = None,
+    runs: Runs | None = None,
 ) -> dict:
     if name == "pack_search":
         if packs is None:
@@ -394,6 +438,24 @@ def call(
                 indent=1,
             )
         )
+    if name == "pointer_roundtrip":
+        if runs is None:
+            return _text("pointer_roundtrip: no pointer runs loaded", True)
+        if index is None:
+            return _text("pointer_roundtrip: no repo index loaded", True)
+        import pointer
+
+        run = str(args.get("run", ""))
+        try:
+            model, lex, _ = runs.load(run)
+            path = str(args.get("path", ""))
+            data = index.version(path, int(args.get("version", -1)))
+        except (KeyError, IndexError) as exc:
+            return _text(f"pointer_roundtrip: {type(exc).__name__}: {exc}", True)
+        res = pointer.roundtrip(pointer.PointerCodec(model, lex, half=True), data)
+        if not res["exact"]:
+            return _text("pointer_roundtrip: decode mismatch", True)
+        return _text(json.dumps({"run": run, "path": path, **res}, indent=1))
     if index is None:
         return _text(f"{name}: no repo index loaded", True)
     if name == "repo_files":
@@ -447,7 +509,12 @@ def call(
     return _text(f"unknown tool: {name}", True)
 
 
-def handle(index: Index | None, req: dict, packs: Packs | None = None) -> dict | None:
+def handle(
+    index: Index | None,
+    req: dict,
+    packs: Packs | None = None,
+    runs: Runs | None = None,
+) -> dict | None:
     method = req.get("method")
     rid = req.get("id")
     if method == "initialize":
@@ -464,7 +531,11 @@ def handle(index: Index | None, req: dict, packs: Packs | None = None) -> dict |
             },
         }
     if method == "tools/list":
-        tools = list(TOOLS) + (PACK_TOOLS if packs is not None else [])
+        tools = (
+            list(TOOLS)
+            + (PACK_TOOLS if packs is not None else [])
+            + (POINTER_TOOLS if runs is not None else [])
+        )
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": tools}}
     if method == "resources/list":
         return {"jsonrpc": "2.0", "id": rid, "result": resources(index, packs)}
@@ -489,7 +560,11 @@ def handle(index: Index | None, req: dict, packs: Packs | None = None) -> dict |
         params = req.get("params") or {}
         try:
             result = call(
-                index, params.get("name", ""), params.get("arguments") or {}, packs
+                index,
+                params.get("name", ""),
+                params.get("arguments") or {},
+                packs,
+                runs,
             )
         except (KeyError, ValueError) as exc:
             result = _text(f"{type(exc).__name__}: {exc}", True)
@@ -505,16 +580,23 @@ def handle(index: Index | None, req: dict, packs: Packs | None = None) -> dict |
     }
 
 
-def run(index_dir: Path | None, pack_paths: list[Path] | None = None) -> int:
+def run(
+    index_dir: Path | None,
+    pack_paths: list[Path] | None = None,
+    run_paths: list[Path] | None = None,
+) -> int:
     index = Index(index_dir) if index_dir is not None else None
     packs = Packs(pack_paths) if pack_paths else None
-    if index is None and packs is None:
-        raise SystemExit("mcp: pass --index or --pack")
+    runs = Runs(run_paths) if run_paths else None
+    if index is None and packs is None and runs is None:
+        raise SystemExit("mcp: pass --index, --pack or --run")
     parts = []
     if index is not None:
         parts.append(f"{len(index.rows)} files")
     if packs is not None:
         parts.append(f"{len(packs.paths)} packs")
+    if runs is not None:
+        parts.append(f"{len(runs.paths)} pointer runs")
     print(f"repo-memory MCP: {', '.join(parts)}", file=sys.stderr, flush=True)
     out = sys.stdout
     for line in sys.stdin:
@@ -529,7 +611,7 @@ def run(index_dir: Path | None, pack_paths: list[Path] | None = None) -> int:
             req = json.loads(body)
         except json.JSONDecodeError:
             continue
-        resp = handle(index, req, packs)
+        resp = handle(index, req, packs, runs)
         if resp is not None:
             out.write(json.dumps(resp) + "\n")
             out.flush()
