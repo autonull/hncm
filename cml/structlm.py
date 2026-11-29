@@ -97,6 +97,58 @@ class ModernBlock(nn.Module):
         return x + self.mlp(self.ln2(x))
 
 
+class DropBlock(nn.Module):
+    """Standard pre-LN block with residual dropout."""
+
+    def __init__(self, d: int, heads: int, p: float):
+        super().__init__()
+        self.heads = heads
+        self.ln1 = nn.LayerNorm(d)
+        self.qkv = nn.Linear(d, 3 * d, bias=False)
+        self.proj = nn.Linear(d, d, bias=False)
+        self.ln2 = nn.LayerNorm(d)
+        self.fc = nn.Linear(d, 4 * d)
+        self.out = nn.Linear(4 * d, d)
+        self.drop = nn.Dropout(p)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        b, t, d = x.shape
+        qkv = self.qkv(self.ln1(x))
+        q, k, v = qkv.chunk(3, dim=-1)
+        shape = (b, t, self.heads, d // self.heads)
+        q, k, v = (z.view(shape).transpose(1, 2) for z in (q, k, v))
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        y = y.transpose(1, 2).reshape(b, t, d)
+        x = x + self.drop(self.proj(y))
+        return x + self.drop(self.out(F.gelu(self.fc(self.ln2(x)))))
+
+
+class DropTrunk(nn.Module):
+    """Same interface as cml.Trunk with residual dropout."""
+
+    def __init__(self, vocab: int, d: int, layers: int, heads: int, seq: int, p: float):
+        super().__init__()
+        self.tok = nn.Embedding(vocab, d)
+        self.pos = nn.Embedding(seq, d)
+        self.blocks = nn.ModuleList(DropBlock(d, heads, p) for _ in range(layers))
+        self.ln = nn.LayerNorm(d)
+        self.drop = nn.Dropout(p)
+        nn.init.normal_(self.tok.weight, std=0.02)
+        nn.init.normal_(self.pos.weight, std=0.02)
+
+    def hidden(self, x: torch.Tensor) -> torch.Tensor:
+        if x.size(1) > self.pos.num_embeddings:
+            raise ValueError("sequence is longer than the position table")
+        h = self.tok(x) + self.pos.weight[: x.size(1)]
+        h = self.drop(h)
+        for block in self.blocks:
+            h = block(h)
+        return self.ln(h)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return F.linear(self.hidden(x), self.tok.weight)
+
+
 class ModernTrunk(nn.Module):
     """Same interface as cml.Trunk with modern blocks and a tied head."""
 
@@ -279,6 +331,7 @@ def run(
     byte_only: bool = False,
     factor: bool = False,
     modern: bool = False,
+    dropout: float = 0.0,
 ) -> int:
     torch.manual_seed(seed)
     units = tuple(e.data for e in cml.read_pack(pack_path))
@@ -291,15 +344,19 @@ def run(
     seq = max(2, min(seq, tr_ids.numel() - 1))
     vocab = 256 if byte_only else nspans + 256
     wins = cml.windows(tr_ids, seq)
-    body_cls = ModernTrunk if modern else cml.Trunk
-    model = (
-        body_cls(vocab, d, layers, heads, seq)
-        if not factor
-        else FactorLM(vocab, nspans, d, layers, heads, seq, modern)
-    ).cuda()
+    if factor:
+        model = FactorLM(vocab, nspans, d, layers, heads, seq, modern, dropout)
+    elif modern:
+        model = ModernTrunk(vocab, d, layers, heads, seq)
+    elif dropout > 0:
+        model = DropTrunk(vocab, d, layers, heads, seq, dropout)
+    else:
+        model = cml.Trunk(vocab, d, layers, heads, seq)
+    model = model.cuda()
     label = "bytes" if byte_only else f"pack-{nspans}+bytes"
     win = "factor" if factor else "flat"
     win += "+modern" if modern else ""
+    win += f"+drop{dropout:g}" if dropout > 0 else ""
     print(
         f"struct-lm: {label}, {win} head, {len(tr_ids):,} train / "
         f"{len(te_ids):,} test tokens, vocab {vocab}",
@@ -334,6 +391,7 @@ def run(
             "byte_only": byte_only,
             "factor": factor,
             "modern": modern,
+            "dropout": dropout,
             "prompt": prompt.decode("utf-8", "replace"),
             "seed": seed,
         }
@@ -386,6 +444,7 @@ def run(
             "byte_only": byte_only,
             "factor": factor,
             "modern": modern,
+            "dropout": dropout,
             "params": sum(p.numel() for p in model.parameters()),
             "train_tokens": len(tr_ids),
             "test_tokens": len(te_ids),

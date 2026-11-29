@@ -17,10 +17,10 @@ event-only resource path. `TODO9.md` is the research record.
 - Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
 - **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
   T3b0 smoke, T3b, T3b2 (curve + seeds) and T3d (32 MB) are done.
-- Next: **T3h** — the bitstream format, the token/time-matched control, and
-  a dropout/regularization pass at d512+. The generative architecture is
-  working and scaling (`cml struct-lm`); exactness is an opt-in mode
-  (0.155 exact at 1.2092), not the compression default.
+- Next: **T3h** — the bitstream format, the epoch-matched byte control,
+  and a d640+drop 20k check. The generative architecture works and scales
+  (`cml struct-lm`); exactness is an opt-in mode (0.155 exact at 1.2092),
+  not the compression default.
 
 Experiment discipline: after every code change, run the smoke in §7 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -68,22 +68,24 @@ a `.cmlz` stream.
 (pack spans + byte tokens) and samples. A span token expands to its bytes,
 so generation decodes to text. Same data, steps, and params:
 
-| configuration (48 MB) | params | val bits/byte | seconds |
+| recipe (48 MB) | params | val bits/byte | seconds |
 |---|---:|---:|---:|
 | byte control (32 MB) | 4.86M | 1.3273 | 228 |
-| pack-256, d256×6 | 4.93M | 1.2643 | 194 |
-| pack-1024, d256×6 | 5.13M | 1.2428 | 165 |
-| pack-1024, d384×8 | 14.8M | 1.1508 | 295 |
-| **pack-1024, d512×10** | **32.3M** | **1.1109** | **519** |
-| pack-1024, d640×12 | 60.0M | 1.1058 | 1,010 |
+| pack-256, d256×6, 10k | 4.93M | 1.2643 | 194 |
+| pack-1024, d256×6, 10k | 5.13M | 1.2428 | 165 |
+| pack-1024, d384×8, 10k | 14.8M | 1.1508 | 295 |
+| pack-1024, d384×8, 20k + drop 0.1 | 14.8M | 1.0860 | 619 |
+| pack-1024, d512×10, 10k | 32.3M | 1.1109 | 519 |
+| **pack-1024, d512×10, 20k + drop 0.1** | **32.3M** | **1.0460** | **1,084** |
+| pack-1024, d640×12, 10k | 60.0M | 1.1058 | 1,010 |
 
-The pack vocabulary beats the byte control at equal steps. **Capacity is the
-dominant lever**: 5.1M → 32.3M params gives 1.2428 → 1.1109 (−10.6%);
-d640 adds 0.5% for 2× time. More data helps at capacity (d384: 1.1625 →
-1.1508 on 32 → 48 MB); more steps overfit (d384 20k: 1.2353). Factor and
-modern heads are ~1–2% worse but ~40% faster. Samples and caveats:
-`reports/STRUCT-LM.md`. Best artifact:
-`runs/struct-lm-pack-1024-d512-48m/`.
+The pack vocabulary beats the byte control at equal steps. **Capacity plus
+regularization** is the recipe: d512 with 20k steps and dropout 0.1 reaches
+1.0460. Width alone is not: d640/10k (1.1058) is worse than d512/20k+drop
+at 2× the params. Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop
+1.0860. Factor and modern heads are ~1–2% worse but ~40% faster. Samples
+and caveats: `reports/STRUCT-LM.md`. Best artifact:
+`runs/struct-lm-pack-1024-d512-48m-drop20k/`.
 
 ## 1. Shipped — do not regress
 
@@ -180,14 +182,14 @@ modern heads are ~1–2% worse but ~40% faster. Samples and caveats:
      merge the tables by default. See `EXACT-LINES.md`.
    - Product decision: compression mode stays the default; exact-line mode is
      opt-in for callers that need line recall.
-6. **T3h — generative stream. Scaling done; bitstream next.**
-   - `cml struct-lm` trains and samples end-to-end. 48 MB scaling:
-     d256 1.2428 → d384 1.1508 → d512 **1.1109** → d640 1.1058.
+6. **T3h — generative stream. Recipe found; bitstream next.**
+   - `cml struct-lm` trains and samples end-to-end. Best:
+     d512×10, 48 MB, 20k steps, dropout 0.1 → **1.0460**.
+   - Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop 1.0860.
+     Width alone loses: d640/10k 1.1058.
    - Artifacts: `runs/struct-lm-<tag>/` (model, config, sample).
-   - Capacity dominates; d512 is the efficient point. Factor/modern heads
-     are faster but slightly worse. 20k steps overfit.
-   - Remaining: arithmetic encode/decode, the token/time-matched control,
-     and dropout at d512+.
+   - Remaining: arithmetic encode/decode, the epoch-matched byte control,
+     and a d640+drop 20k check.
 7. **T3c — factorized event output.** Only if T3g needs event headroom.
    - Template/cluster first, fill suffix second; or a hierarchical 1,024-way
      code. Gate: charged total ≤1.004 at equal steps.
@@ -277,8 +279,8 @@ uv run cml literal-lm --events-only --event-context --curve \
 uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
   --d 256 --layers 6 --heads 8 --steps 10000 --tag=pack-256
 uv run cml struct-lm --pack runs/a02-1024/artifacts/pack.bin \
-  --d 512 --layers 10 --heads 8 --steps 10000 --train-bytes 48000000 \
-  --tag=pack-1024-d512-48m
+  --d 512 --layers 10 --heads 8 --steps 20000 --dropout 0.1 \
+  --train-bytes 48000000 --tag=pack-1024-d512-48m-drop20k
 uv run cml struct-lm --byte-only --d 256 --layers 6 --heads 8 \
   --steps 10000 --tag=bytes
 uv run cml repo-delta --repo R --sample 100 --seed 0
