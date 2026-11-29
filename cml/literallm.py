@@ -537,6 +537,9 @@ def run_pack_events(
         f"- event ids cost {event_bpb:.4f} bpb; literals cost "
         f"{literal_bpb:.4f} at {int(te_lit.sum()):,}/{n:,} bytes; table "
         f"{pack_bpb:.4f} bpb.",
+        "- **This total is a lower bound, not a codec.** It omits the parse",
+        "  channel: a self-contained stream must also say where each span",
+        "  starts, which costs 0.4355 bpb at 256 spans (`CMLZ.md`).",
         "- this trains only the event model; the frozen trunk supplies byte "
         "fallback and the pack supplies structure, so no 48 MB vocab build.",
         "",

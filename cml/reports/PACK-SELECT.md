@@ -25,6 +25,11 @@
 - Test confirmation, once, with the same code and the 256-span pack on
   756,752 B: charged **0.9446** vs trunk **0.9739** (+0.0293), round-trip
   **OK**, exact lines **0.056**. See `LITERAL-LMconfirm-p256.md`.
+- **These charges exclude the parse channel.** With the segmentation
+  carried, the ranking inverts: 128 spans is the cheapest real stream
+  (1.0880 ideal-parse floor) and the 256-span advantage disappears. See
+  `CMLZ.md` §T3i. The ranking above is a model-cost ranking, not a codec
+  ranking.
 - The test slice is harder than validation (trunk 0.974 vs 0.783), so the
   test number is the conservative one. The ranking transfers.
 - Exact lines remain ~1-6%; the 15% clause needs the template/fill layer

@@ -79,18 +79,41 @@ The parse cost grows faster than the table saves.  With the parse charged,
 the smallest pack wins, and even 128 spans (**1.1752**) loses to the frozen
 trunk (**0.974**) and to the generative bitstream (**~1.053**).
 
+## T3i: the parse bound closes the compression claim
+
+An adaptive order-0 gap coder is what the stream uses.  A better parse model
+can only approach the conditional entropy of the segmentation, so price the
+best case directly: an **ideal** coder over `(previous gap, previous span)`.
+No implementation of that context class can beat it.
+
+| spans | order-0 bits/span | ideal order-1 bits/span | ideal total | shipped total |
+|---:|---:|---:|---:|---:|
+| 128 | 5.790 | 3.386 | **1.0880** | 1.1752 |
+| 256 | 4.005 | 3.343 | **1.3076** | 1.3801 |
+| 512 | 2.889 | 2.441 | 1.4431 | 1.5260 |
+| 1,024 | 2.386 | 1.925 | 1.5127 | 1.6115 |
+
+The best charged total any parse model of that class can reach is
+**1.0880** at 128 spans.  It loses to the frozen trunk (**0.9739**) and to
+the struct stream (**~1.05**).  A free parse — impossible — gives 0.9675 at
+128 spans, which is the only way the event path ever beats the trunk.
+
+So the 1.004 north star is unreachable through this channel: even zero-cost
+segmentation leaves 0.9675, and every real segmentation costs at least
+0.12 bpb.  **Retire the 0.9446 size claim.**  `literal-lm` remains the
+ablation that shows what the event state is worth; `struct-lm` is the
+compression product.
+
 ## Read
 
 - **The bitstream round-trips both modes with a digest.**  The struct stream
   matches the model's own code length to 0.006 bpb.
-- **The compression mode is not a codec yet.**  Its 0.9446 is a lower bound
-  that omits the parse channel.  The real charged stream is 1.3801 at 256
-  spans and 1.1752 at 128 spans.
-- **The generative mode is the only real structural bitstream below the
-  pack table.**  Its 1.0411 + 0.006 tail is the honest number; charge the
-  1,024-span pack and it is ~1.17.
-- A parse model would need to code the segmentation in under 0.06 bpb to
-  recover the 1.004 target.  The measured order-0 gap entropy is 4.0
-  bits/span = 0.435 bpb; order-1 and span-conditioned models stay near 3.3
-  bits/span.  Treat the compression claim as closed until a model beats
-  that by an order of magnitude.
+- **The compression mode is not a codec.**  Its 0.9446 is a lower bound that
+  omits the parse channel.  The real charged stream is 1.3801 at 256 spans,
+  and the ideal-parse floor is 1.0880 at 128 spans.
+- **The generative mode is the only self-contained structural bitstream.**
+  Its 1.0411 + 0.006 tail is the honest payload; charge the 1,024-span pack
+  and it is ~1.17.
+- The event path's one real advantage is literal coding by the frozen trunk
+  (0.7850) instead of the model's own (the struct gap is 0.0965).  That
+  advantage is smaller than the parse it must pay for.

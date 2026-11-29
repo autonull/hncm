@@ -16,18 +16,22 @@ event-only resource path. `TODO9.md` is the research record.
 - Do **not** rerun T1a-T1e, the 48 MB mixed-vocab model, or the closed
   sweeps in §2. Their rows are closed.
 - **Two modes of one architecture now emit a `.cmlz` stream:**
-  - **Generative** (`cml struct-lm`): pack-token LM that trains and samples.
-    Best **1.0411 bits/B**.  The bitstream payload on the 64 KiB slice is
-    1.2217 vs the model's 1.2157; the full-test payload is **~1.047**.
-  - **Compression** (`cml literal-lm --events-only --event-context`):
-    event LM + frozen trunk + charged pack table.  The old **0.9446** is a
-    lower bound: it omits the parse segmentation.  The real charged
-    bitstream is **1.3801** at 256 spans (1.1752 at 128).
-- **Next task: T3i — settle the compression claim.** The self-contained
-  event stream is worse than the frozen trunk (0.974) and the generative
-  bitstream (~1.05).  Either retire the compression size claim, or show a
-  parse model below 0.06 bpb (measured gap entropy is 4.0 bits/span).
-  See §3.7 and `CMLZ.md`.
+  - **Generative product** (`cml struct-lm`): pack-token LM that trains
+    and samples.  Best **1.0411 bits/B**.  The bitstream payload on the
+    64 KiB slice is 1.2217 vs the model's 1.2157; the full-test payload
+    is **~1.047**.
+  - **Compression ablation** (`cml literal-lm --events-only
+    --event-context`): event LM + frozen trunk + charged pack table.
+    The old **0.9446** is dead: it omits the parse segmentation.  The
+    real charged bitstream is **1.3801** at 256 spans (1.1752 at 128).
+- **T3i settled: the compression size claim is retired.** The best ideal
+  parse model over `(previous gap, previous span)` charges 3.386 bits/span at
+  128 spans = 0.1205 bpb, so its floor is **1.0880**; order-0 is 1.1735.
+  Both lose to the frozen trunk 0.9739 and to the struct stream ~1.05.
+  Even a free parse gives only 0.9675.  `literal-lm` is now the ablation;
+  `struct-lm` is the compression product.  See `CMLZ.md` §T3i.
+- **Next task: T3h2 — recipe checks.** d640×12+drop+RoPE+20k, then the
+  dropout bracket at d384 (0.05/0.15).  See §3.8 and §4.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -54,9 +58,10 @@ and a `config.json`, so a decode is verifiable.
 
 | mode | command | channels | charged bpb | exact lines |
 |---|---|---|---:|---:|
-| compression | `literal-lm --event-context` | 1+2+3 | **0.9446** | 0.056 |
+| compression (ablation) | `literal-lm --event-context` | 1+2+3, **no parse** | 0.9446 lower bound | 0.056 |
+| compression (codec) | same + gap channel | 1+2+3+parse | **1.3801** @256; 1.0880 ideal floor | 0.056 |
 | exact-lines | (opt-in) | 1+2+3+4 | 1.2092 | **0.155** |
-| generative | `struct-lm` | 1+2 (no frozen trunk) | 1.0411 bits/B | n/a |
+| generative (codec) | `struct-lm` | 1+2 (no frozen trunk) | **~1.047** payload | n/a |
 
 Exactness is a capability, not a term in the compression objective: the
 template table costs 0.126 bpb and its decisions 0.135. Ship it opt-in.
@@ -76,6 +81,12 @@ See `EXACT-LINES.md`.
 Selected on held-out files, not the test (`PACK-SELECT.md`): 256 spans wins
 at 0.7633 charged; 1,024 misses even +0.03. Seeds 0/1: 0.9446 / 0.9437.
 Artifact `runs/struct-arch-p256/`, digest `05dc8225931ea33b`.
+
+**These charges exclude the parse channel.** Once segmentation is carried,
+128 spans is the cheapest real stream: 1.0880 with an ideal order-1 parse
+model, 1.1752 with the shipped order-0 gap coder. 256 spans is 1.3076 /
+1.3801. The table ranking above is a model-cost ranking, not a codec ranking
+(`CMLZ.md` §T3i).
 
 ### Generative mode (48 MB train, pack-1,024, 10k steps unless noted)
 
@@ -185,6 +196,10 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 - **The parse channel is the compression claim's missing term.** It costs
   0.4355 bpb at 256 spans; the smallest pack (128) charges 1.1752 total,
   still worse than the trunk 0.974 and the generative stream ~1.05.
+- **The best parse model still loses.** An ideal coder over `(previous gap,
+  previous span)` charges 3.386 bits/span at 128 spans = 0.1205 bpb, for a
+  **1.0880** floor. A free parse would give 0.9675; every real parse costs
+  at least 0.12. Retire the 0.9446 size claim (`CMLZ.md` §T3i).
 - The generative bitstream is faithful: 1.2217 payload vs 1.2157 model on
   the 64 KiB slice, and ~1.047 expected on the full test (model 1.0411).
 - A batched window forward is **not** bit-exact against a growing decode
@@ -215,14 +230,12 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
      full test. Size gate MISS; the parse channel is the missing term.
    - Invariant: the encoder steps with the same prefix the decoder sees. A
      batched window forward desynchronizes the arithmetic decoder.
-7. **T3i — settle the compression claim. NEXT.**
-   - Decide explicitly: retire the 0.9446 size claim, or fund a parse model.
-   - A parse model must code segmentation below 0.06 bpb. Measured gap
-     entropy is 4.0 bits/span order-0, ~3.3 bits/span order-1 + span
-     conditioned. The bar is ~10× lower than the measured floor.
-   - Closing the claim is the honest default; then `struct-lm` is the
-     compression product and `literal-lm` is an ablation.
-8. **T3h2 — recipe checks.** Only after T3i:
+7. **T3i — settle the compression claim.** Done: **retired**.
+   - The ideal order-1 parse floor is 1.0880 at 128 spans; the shipped
+     order-0 gap coder gives 1.1752. The 0.9446 quote is dead.
+   - `struct-lm` is the compression product; `literal-lm` is the ablation
+     that prices the event state.
+8. **T3h2 — recipe checks. NEXT.**
    - d640×12 + drop + RoPE + 20k (expected small gain, ~2× cost).
    - One dropout sweep (0.05 / 0.15) at d384 to bracket 0.1.
    - Do not run a grid; stop when a branch flattens.
@@ -236,7 +249,7 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
 | ~~T3h~~ | arithmetic bitstream both modes | `cml codec encode/decode` | struct PASS; events digest PASS | done |
-| **T3i** | retire or fund the parse channel | `CMLZ.md` gap table | explicit decision | 1 h |
+| ~~T3i~~ | retire or fund the parse channel | `CMLZ.md` gap table | **retired; floor 1.0880** | done |
 | **T3h2a** | d640+drop+RoPE+20k | `struct-lm --d 640 --layers 12 --steps 20000 --dropout 0.1 --rope` | < 1.0411 | 1 h |
 | **T3h2b** | dropout bracket | `--dropout 0.05/0.15` at d384 | beats 0.1 | 40 min |
 | **T3c** | factorized event head | `--factor` on the best recipe | beats flat | 20 min |
@@ -253,6 +266,8 @@ harder (literal 0.9465), not a model regression.  See `CMLZ.md`.
 - No new base training; the frozen trunk is the byte fallback.
 - No claim without an exact round-trip, a digest, or the table charged.
 - No compression claim without the parse channel charged (§0d.6).
+- No parse-model search below the conditional-entropy floor; 1.0880 is the
+  best case for the measured context class, and it loses.
 - No batched encoder forward for an autoregressive arithmetic stream; step
   with the decoder's prefix or the decode desynchronizes.
 - Do not rename the factorized heads back to `type`/`span`/`byte` (§0d.5).
