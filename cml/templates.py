@@ -267,6 +267,78 @@ def union(
     }
 
 
+def policy(
+    train: bytes,
+    test: bytes,
+    memory: bytes | None = None,
+    min_count: int = 3,
+    max_n: int = 6,
+    min_len: int = 8,
+    cap: int = 64,
+) -> dict:
+    """Decision budget of the complete concept policy.
+
+    Fixed template bytes are free.  A fill is one decision if it is in the
+    train fill lexicon, one pointer decision if the memory holds an exact
+    match of at least `min_len`, else one decision per byte (the byte
+    fallback).  This is a policy simulation, not a decode; every path is
+    exact, and the metric is bytes per sequential decision.
+    """
+    import copylm
+
+    t0 = time.perf_counter()
+    lib, fills = induce(train.splitlines(keepends=True), min_count, max_n)
+    lexicon = set(fills)
+    memory = memory or train
+    index = (
+        copylm.PackIndex(memory, min_len, copylm.PACK_DEPTH)
+        if len(memory) >= min_len
+        else None
+    )
+    decisions = lex_bytes = mem_bytes = lit_bytes = fixed_bytes = 0
+    for line in test.splitlines(keepends=True):
+        for event in parse(line, lib, max_n):
+            if isinstance(event, Lit):
+                decisions += 1 if event.kind == b"F" else len(event.value)
+                lit_bytes += len(event.value)
+                continue
+            fixed_bytes += sum(len(e) - 1 for e in event.key if e.startswith(b"F"))
+            decisions += 1
+            for element, value in zip(
+                (e for e in event.key if not e.startswith(b"F")), event.fills
+            ):
+                kind = element[1:]
+                if (kind, value) in lexicon:
+                    lex_bytes += len(value)
+                    decisions += 1
+                elif (
+                    index is not None
+                    and len(value) >= min_len
+                    and index.best(value, 0, index.window_hashes(value), cap) >= min_len
+                ):
+                    mem_bytes += len(value)
+                    decisions += 1
+                else:
+                    lit_bytes += len(value)
+                    decisions += len(value)
+    n = max(len(test), 1)
+    return {
+        "train_bytes": len(train),
+        "test_bytes": len(test),
+        "memory_bytes": len(memory),
+        "templates": len(lib),
+        "fixed": fixed_bytes / n,
+        "lex_fill": lex_bytes / n,
+        "mem_fill": mem_bytes / n,
+        "lit_bytes": lit_bytes / n,
+        "exact": (fixed_bytes + lex_bytes + mem_bytes + lit_bytes) / n,
+        "decisions_per_byte": decisions / n,
+        "bytes_per_decision": n / max(decisions, 1),
+        "roundtrip": render(parse(test, lib, max_n)) == test,
+        "seconds": round(time.perf_counter() - t0, 1),
+    }
+
+
 def run_probe(
     train_bytes: int = 2_000_000,
     test_bytes: int = 100_000,
@@ -437,5 +509,83 @@ def run_union(
     text = "\n".join(lines)
     cml.write_text(cml.REPORTS / "CONCEPT-UNION.md", text)
     cml.write_json(cml.REPORTS / "concept-union.json", stats)
+    print(text)
+    return 0
+
+
+def run_policy(
+    repo: Path | None = None,
+    every: int = 5,
+    memory: Path | None = None,
+    min_count: int = 3,
+    max_n: int = 6,
+    min_len: int = 8,
+    cap: int = 64,
+) -> int:
+    """The complete concept policy: templates + lexicon + memory + fallback."""
+    root = repo or cml.ROOT
+    files = sorted(
+        path
+        for path in root.rglob("*.py")
+        if not any(
+            part in {".venv", "runs", "__pycache__", "tests", ".git"}
+            for part in path.parts
+        )
+    )
+    test_files = files[::every]
+    train_files = [path for path in files if path not in test_files]
+    train = b"\n".join(path.read_bytes() for path in train_files)
+    test = b"\n".join(path.read_bytes() for path in test_files)
+    mem = memory.read_bytes() if memory else train
+    stats = policy(train, test, mem, min_count, max_n, min_len, cap)
+    stats |= {
+        "repo": str(root),
+        "train_files": len(train_files),
+        "test_files": len(test_files),
+        "git": cml.git_sha(),
+    }
+    lines = [
+        "# Concept policy: exact decisions per byte",
+        "",
+        f"- repo `{root}`; train {len(train_files)} files/{len(train):,} B, "
+        f"held-out {len(test_files)} files/{len(test):,} B (every {every}th)",
+        f"- memory {len(mem):,} B; templates `{min_count}` min count, "
+        f"runs 2-{max_n}; copy min {min_len} B, cap {cap} B",
+        "- policy: a template id is one decision; a fill is one lexicon "
+        "decision, one memory pointer, or one decision per literal byte",
+        "",
+        "| item | bytes/byte |",
+        "|---|---:|",
+        f"| fixed template bytes | {stats['fixed']:.3f} |",
+        f"| lexicon fill bytes | {stats['lex_fill']:.3f} |",
+        f"| memory fill bytes | {stats['mem_fill']:.3f} |",
+        f"| literal fill bytes | {stats['lit_bytes']:.3f} |",
+        f"| **layout coverage** | **{stats['exact']:.3f}** |",
+        f"| decisions/B | {stats['decisions_per_byte']:.3f} |",
+        f"| **bytes/decision** | **{stats['bytes_per_decision']:.2f}** |",
+        f"| round-trip | {'OK' if stats['roundtrip'] else 'FAIL'} |",
+        "",
+        "## Read",
+        "",
+        "- this is the complete concept policy with zero training: fixed "
+        "syntax, the fill lexicon, the exact memory, and the byte fallback.",
+        "- layout coverage is 1.000 by construction; the literal path is "
+        "the lossless byte fallback, and its model exactness is the trunk's.",
+        f"- the memory resolves {stats['mem_fill']:.3f} of test bytes with "
+        "one pointer decision each; the lexicon adds "
+        f"{stats['lex_fill']:.3f}; literals cost "
+        f"{stats['lit_bytes']:.3f}.",
+        f"- the sequential budget is {stats['decisions_per_byte']:.3f} "
+        f"decisions/B ({stats['bytes_per_decision']:.2f} B/decision), versus "
+        "the flat copy's ~1.5x bytes/step.",
+        "- training is the next step: SFT the event policy on the exact "
+        "parse, then DPO on hard preference pairs (both candidates exact).",
+        "",
+        f"Took {stats['seconds']} s CPU.",
+        "",
+    ]
+    text = "\n".join(lines)
+    cml.write_text(cml.REPORTS / "CONCEPT-POLICY.md", text)
+    cml.write_json(cml.REPORTS / "concept-policy.json", stats)
     print(text)
     return 0

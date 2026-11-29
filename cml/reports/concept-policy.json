@@ -1,0 +1,19 @@
+{
+ "train_bytes": 734132,
+ "test_bytes": 77268,
+ "memory_bytes": 734132,
+ "templates": 7112,
+ "fixed": 0.34164207692705906,
+ "lex_fill": 0.2834808717709789,
+ "mem_fill": 0.029805352798053526,
+ "lit_bytes": 0.34507169850390845,
+ "exact": 1.0,
+ "decisions_per_byte": 0.3802867940156339,
+ "bytes_per_decision": 2.629594337054179,
+ "roundtrip": true,
+ "seconds": 1.1,
+ "repo": "/home/me/hncm/cml",
+ "train_files": 19,
+ "test_files": 5,
+ "git": "8488eadeaab5317a6828b6cf92aa6033a4148579"
+}

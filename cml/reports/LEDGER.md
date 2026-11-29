@@ -43,6 +43,13 @@ memorized lookup.  This is representation, not reasoning; the reasoning
 gate is a held-out `(template, slot, fill)` choice with a learned event
 model.  See `CONCEPT-UNION.md`, `TEMPLATES.md`, and `COMPOSITION.md`.
 
+The complete zero-training policy is **0.380 decisions/B (2.63
+B/decision)**: fixed 0.342, lexicon fills 0.283, memory fills 0.030,
+literals 0.345; layout coverage 1.000 by construction.  The literal fills
+are the SFT target; the memory pointer is small at this scale.  SFT the
+event policy on the exact parse, then DPO on hard pairs where both
+candidates are exact.  See `CONCEPT-POLICY.md`.
+
 ## Real wins
 
 | product | table charged | size | baseline | exact |

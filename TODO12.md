@@ -72,6 +72,11 @@ event-only resource path. `TODO9.md` is the research record.
     known templates with *new* fill combinations. The flat copy covers
     0.877; the union is **0.954**. The concept channel adds **+0.077**
     exact coverage. See `CONCEPT-UNION.md`.
+  - **T10: the complete policy is 2.63 B/decision.** Zero-training:
+    fixed 0.342, lexicon fills 0.283, memory fills 0.030, literals
+    0.345; **0.380 decisions/B**; layout coverage 1.000 by construction.
+    The SFT target is the 0.345 literal fills; the memory pointer is a
+    small 0.030 at this scale. See `CONCEPT-POLICY.md`.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -88,11 +93,15 @@ event-only resource path. `TODO9.md` is the research record.
   arity-0 concept memory; templates with typed holes are the arity-n
   fragment.  The union covers 0.954 vs 0.877 for the flat copy; see
   `CONCEPT-UNION.md`.
+- **T10 done: the complete policy is 2.63 B/decision.** Fixed 0.342,
+  lexicon fills 0.283, memory fills 0.030, literals 0.345; 0.380
+  decisions/B; layout coverage 1.000 by construction.  See
+  `CONCEPT-POLICY.md`.
 - **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
   CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
   compute is capped by §0e: T0 CPU default, T1 ≤2 min inference on
   request, T2 ≤5 min inference by exception, no training runs.  After
-  that, T7 (copy gate) and T9 (concept reasoning gate) need the paid
+  that, T7 (copy gate) and T9 (SFT + DPO concept policy) need the paid
   budget.
 
 Experiment discipline: after every code change, run the smoke in §6 before
@@ -387,6 +396,12 @@ model problem, not another compression sweep.
   complementary (+0.077), not a replacement.  This is representation,
   not reasoning: the next gate is a *choice* over (template, fill) with a
   learned event model.  See `CONCEPT-UNION.md`.
+- **The complete concept policy is 2.63 B/decision, zero-training.**  The
+  layout is fixed 0.342, lexicon fills 0.283, memory fills 0.030, and
+  literals 0.345; the budget is 0.380 decisions/B.  The literal fills
+  are the SFT target; the memory pointer is small at this scale.  The
+  policy is exact by construction (layout coverage 1.000); the literal
+  path's model exactness is the trunk's.  See `CONCEPT-POLICY.md`.
 - The compression/bpb track is a side note: its claims are a lower bound
   or a product cost, not a model capability.
 
@@ -468,12 +483,23 @@ model problem, not another compression sweep.
       0.445 are new fill combinations, flat copy 0.877, union **0.954**,
       concept-only **+0.077**.  See `CONCEPT-UNION.md`.
     - This is representation, not reasoning.
-18. **T9 — concept reasoning gate. PAID.** The held-out
-    `(template, slot, fill)` *choice* with a learned event model
-    (`TEMPLATES.md` T1, `COMPOSITION.md` P5e/P5f): exact round-trip,
-    no bpb regression, ≥+10 points fill accuracy on held-out
-    combinations.  Needs the paid budget; do not call the copy result
-    reasoning.
+18. **T9 — concept reasoning gate. PAID, SFT then DPO.**
+    - **SFT:** teacher-force the exact parse; heads = next template,
+      per-slot fill, copy pointer for long fills, byte fallback.  Gate:
+      ≥+10 points exact fill accuracy on held-out `(template, slot,
+      fill)`, 100% round-trip, no bpb regression.
+    - **DPO:** only after SFT; **hard** pairs, both candidates exact: a
+      longer verified span vs a shorter one, or copy vs a confident trunk
+      byte.  Do not use "copy vs wrong byte"; it is trivial and collapses.
+    - Cost: ~30M event model, ~20k steps; paid.  T7 is the 1-step copy
+      gate; T9 is the concept-level policy.
+19. **T10 — complete policy budget. DONE, CPU.**
+    - Zero-training policy: fixed 0.342, lexicon fills 0.283, memory
+      fills 0.030, literals 0.345; 0.380 decisions/B, **2.63
+      B/decision**; layout coverage 1.000 by construction.
+    - The SFT target is the 0.345 literal fills; the memory pointer is
+      only 0.030 at this scale.  The concept channel is structure, not a
+      coverage win.  See `CONCEPT-POLICY.md`.
 
 ## 4. Queue
 
@@ -490,7 +516,8 @@ model problem, not another compression sweep.
 | ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | **0.993 / 0.871; exact** | done |
 | ~~T6b~~ | cross-project copy | flask/httpx held-out | **0.835-0.892; exact** | done |
 | ~~T8~~ | concept memory (arity n) | `cml concept-union` | **union 0.954; +0.077** | done |
-| **T9** | concept reasoning gate | held-out (template, slot, fill) | ≥+10 pts fill accuracy; exact | paid budget |
+| ~~T10~~ | complete policy budget | `cml concept-policy` | **2.63 B/decision; exact** | done |
+| **T9** | concept SFT + DPO | held-out (template, slot, fill) | ≥+10 pts fill accuracy; exact | paid budget |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | **T7** | learned copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid budget |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
@@ -591,6 +618,7 @@ uv run cml copy-lm --accuracy \
 
 # --- concept memory: arity-0 copy vs arity-n templates ---
 uv run cml concept-union --repo /home/me/hncm/cml --every 5
+uv run cml concept-policy --repo /home/me/hncm/cml --every 5
 ```
 
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
@@ -609,6 +637,7 @@ round-trip measurement.
 - `cml/reports/COPY-REPO.md`: repo-grounded copy coverage and exactness.
 - `cml/reports/COPY-REPO-CROSS.md`: cross-project copy coverage.
 - `cml/reports/CONCEPT-UNION.md`: arity-0 copy vs arity-n concept coverage.
+- `cml/reports/CONCEPT-POLICY.md`: the complete policy's decision budget.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.

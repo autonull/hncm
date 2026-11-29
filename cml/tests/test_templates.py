@@ -37,3 +37,14 @@ def test_union_is_exact_and_complementary() -> None:
     assert 0.0 <= m["template_only"] <= 1.0
     assert m["union"] >= m["template"]
     assert m["union"] >= m["flat"]
+
+
+def test_policy_prices_the_complete_channel() -> None:
+    train = b"def f(long_name):\n    return long_name+1\n" * 50
+    memory = train + b"x = another_name\n" * 20
+    test = b"def f(another_name):\n    return another_name+1\n" * 5
+    m = templates.policy(train, test, memory, min_count=1, max_n=8, min_len=4)
+    assert m["roundtrip"]
+    assert m["mem_fill"] > 0.0
+    assert m["exact"] > 0.0
+    assert m["decisions_per_byte"] > 0.0
