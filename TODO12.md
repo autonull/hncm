@@ -60,6 +60,11 @@ event-only resource path. `TODO9.md` is the research record.
     **87.1%** when its whole history is removed; precision is 1.000 in
     both.  Combined exactness is **0.997 / 0.942** vs the trunk 0.819.
     Both rows beat the 2 MB pack 0.784.  See `COPY-REPO.md`.
+  - **T6b: it generalizes across projects.** The same 90 MB pack covers
+    **0.835** of `flask/app.py` and **0.892 / 0.888** of `httpx`
+    `_models.py` / `_client.py` at 100% precision, lifting the trunk to
+    **0.925 / 0.957 / 0.953** combined.  The memory is a code memory,
+    not a repo-specific overfit.  See `COPY-REPO-CROSS.md`.
 - **T4b done: the template table does not pay locally.** The largest local
   code corpus is 90 MB; the 844 KB table is 0.075 bpb there, still above
   the 0.038 gain.  No local corpus crosses 178 MB.  The template channel
@@ -356,6 +361,11 @@ model problem, not another compression sweep.
   **0.997 / 0.942** vs the trunk 0.819.  The large pack uses a sorted
   rolling-hash index with verified candidates; a hash miss only lowers
   coverage.  See `COPY-REPO.md`.
+- **The memory generalizes across projects.**  The same fastapi/requests/
+  pytest pack covers **0.835** of `flask/app.py` and **0.892 / 0.888** of
+  two `httpx` files at 100% precision; combined exactness is
+  **0.925 / 0.957 / 0.953**.  It is a code memory, not a repo-specific
+  overfit.  See `COPY-REPO-CROSS.md`.
 - The compression/bpb track is a side note: its claims are a lower bound
   or a product cost, not a model capability.
 
@@ -421,6 +431,9 @@ model problem, not another compression sweep.
     - Coverage **0.993** with the file's earlier versions in the pack and
       **0.871** with its whole history removed; precision 1.000;
       combined exactness **0.997 / 0.942** vs the 2 MB pack 0.784.
+    - **T6b done:** the same pack covers flask/httpx files at
+      **0.835-0.892** and lifts the trunk to **0.925-0.957**; the
+      memory is not repo-specific.  See `COPY-REPO-CROSS.md`.
     - The product is the **repo-grounded copy-or-generate LM**; the repo
       memory/MCP is the source.  See `COPY-REPO.md`.
 16. **T7 — learned gate.** Only after T6: the zero-training copy covers
@@ -441,6 +454,7 @@ model problem, not another compression sweep.
 | ~~T1b~~ | CMLP portfolio | `cml cmlp encode/decode` | exact; code wins gzip | done |
 | ~~T4b~~ | template break-even | `tpack` above/below 178 MB | **no local corpus pays** | done |
 | ~~T6~~ | repo-grounded copy | `cml copy-lm --accuracy` + repo pack | **0.993 / 0.871; exact** | done |
+| ~~T6b~~ | cross-project copy | flask/httpx held-out | **0.835-0.892; exact** | done |
 | **T5** | product hardening | `cml repo/tpack/patch/mcp` | exact or refusal | CPU |
 | **T7** | learned copy gate | copy head on the repo memory | keeps exactness, cuts checks | paid budget |
 | ~~T3c~~ | factorized event head | `--factor` | lost 1.2% | closed |
@@ -534,6 +548,10 @@ R=/home/me/.cache/hncm/edit/repos
 uv run cml copy-lm --accuracy \
   --pack-history "$R/tiangolo__fastapi.git:fastapi/routing.py;$R/tiangolo__fastapi.git:fastapi/dependencies/utils.py;$R/psf__requests.git:requests/models.py;$R/pytest-dev__pytest.git:src/_pytest/fixtures.py;$R/pytest-dev__pytest.git:src/_pytest/python.py" \
   --holdout "$R/tiangolo__fastapi.git:fastapi/routing.py" --holdout-mode both
+uv run cml copy-lm --accuracy \
+  --pack-history "$R/tiangolo__fastapi.git:fastapi/routing.py;$R/tiangolo__fastapi.git:fastapi/dependencies/utils.py;$R/psf__requests.git:requests/models.py;$R/pytest-dev__pytest.git:src/_pytest/fixtures.py;$R/pytest-dev__pytest.git:src/_pytest/python.py" \
+  --holdout "$R/pallets__flask.git:src/flask/app.py;$R/encode__httpx.git:httpx/_models.py;$R/encode__httpx.git:httpx/_client.py" \
+  --holdout-mode cross --stem COPY-REPO-CROSS
 ```
 
 Artifacts: `runs/struct-arch-p256/` (compression model + config),
@@ -550,6 +568,7 @@ round-trip measurement.
 - `cml/reports/PACK-SELECT.md`: file-level pack selection.
 - `cml/reports/LITERAL-LMconfirm-p256.md`: compression confirmation.
 - `cml/reports/COPY-REPO.md`: repo-grounded copy coverage and exactness.
+- `cml/reports/COPY-REPO-CROSS.md`: cross-project copy coverage.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.

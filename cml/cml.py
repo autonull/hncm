@@ -9017,6 +9017,7 @@ def main(argv: list[str] | None = None) -> int:
     cl.add_argument(
         "--holdout-mode", choices=("version", "cross", "both"), default="version"
     )
+    cl.add_argument("--stem", default="COPY-REPO")
     mg = sub.add_parser("memory-gate")
     mg.add_argument("--run", default="codec-byte-model-code-756752-d448-l8-q2048")
     mg.add_argument("--corpus", choices=("code", "shakespeare"), default="code")
@@ -9521,6 +9522,7 @@ def main(argv: list[str] | None = None) -> int:
             a.pack_history,
             a.holdout,
             a.holdout_mode,
+            a.stem,
         )
     if a.cmd == "portfolio":
         return run_portfolio(a.round, a.families, a.task, a.budget)

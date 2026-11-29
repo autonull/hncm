@@ -1,0 +1,58 @@
+{
+ "run": "codec-byte-model-code-756752-d448-l8-q2048",
+ "window": 2048,
+ "holdout": "/home/me/.cache/hncm/edit/repos/pallets__flask.git:src/flask/app.py;/home/me/.cache/hncm/edit/repos/encode__httpx.git:httpx/_models.py;/home/me/.cache/hncm/edit/repos/encode__httpx.git:httpx/_client.py",
+ "rows": [
+  {
+   "holdout": "src/flask/app.py",
+   "mode": "cross",
+   "bytes": 67584,
+   "copied": 56445,
+   "copies": 4486,
+   "pack_bytes": 90124650,
+   "coverage": 0.8351828835227273,
+   "span": 12.582478823004903,
+   "precision": 1.0,
+   "copy_top1": 0.8344228895384888,
+   "fallback_top1": 0.5476254600951611,
+   "trunk_exact": 0.7871537642045454,
+   "combined_exact": 0.9254409327651515,
+   "benefit": 0.13828716856060608,
+   "recovery": 0.6497045533541883
+  },
+  {
+   "holdout": "httpx/_models.py",
+   "mode": "cross",
+   "bytes": 43008,
+   "copied": 38379,
+   "copies": 2647,
+   "pack_bytes": 90124650,
+   "coverage": 0.8923688616071429,
+   "span": 14.499055534567434,
+   "precision": 1.0,
+   "copy_top1": 0.8733943041767633,
+   "fallback_top1": 0.5975372650680493,
+   "trunk_exact": 0.8437034970238095,
+   "combined_exact": 0.9566824776785714,
+   "benefit": 0.11297898065476186,
+   "recovery": 0.7228503421600712
+  },
+  {
+   "holdout": "httpx/_client.py",
+   "mode": "cross",
+   "bytes": 65536,
+   "copied": 58195,
+   "copies": 3919,
+   "pack_bytes": 90124650,
+   "coverage": 0.8879852294921875,
+   "span": 14.849451390660883,
+   "precision": 1.0,
+   "copy_top1": 0.864833748603832,
+   "fallback_top1": 0.5847977114834492,
+   "trunk_exact": 0.833465576171875,
+   "combined_exact": 0.9534912109375,
+   "benefit": 0.120025634765625,
+   "recovery": 0.7207256734469488
+  }
+ ]
+}

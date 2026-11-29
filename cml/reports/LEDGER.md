@@ -13,6 +13,7 @@ The product is a **language model with exact memory**, not a compressor.
 | 2 MB pack | 100 KB | **0.784** | **1.000** | 0.778 | **0.909** | **+0.131** | **0.589** |
 | repo memory (version) | 278 KB | **0.993** | **1.000** | 0.819 | **0.997** | **+0.178** | **0.985** |
 | repo memory (cross-file) | 278 KB | **0.871** | **1.000** | 0.819 | **0.942** | **+0.123** | **0.681** |
+| repo memory (cross-project) | 44-68 KB | **0.835-0.892** | **1.000** | 0.787-0.844 | **0.925-0.957** | +0.113-0.138 | 0.650-0.723 |
 
 The zero-training copy covers 78.4% of held-out bytes exactly and removes
 58.9% of the trunk's next-byte errors.  The trunk already gets 83.3% of

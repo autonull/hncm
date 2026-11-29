@@ -858,12 +858,12 @@ def evaluate(
     return {"rows": rows, "bytes": total}
 
 
-def repo_pack(pairs: str, holdout: str, mode: str) -> tuple[bytes, bytes, list[str]]:
+def repo_pack(pairs: str, holdout: str, mode: str) -> tuple[bytes, bytes]:
     """Build a raw pack from git histories and a held-out HEAD file.
 
     `pairs` is `;`-separated `REPO:PATH` items.  `mode=version` drops the
     held-out file's newest version from the pack; `mode=cross` drops its
-    whole history.  Returns (pack, held-out bytes, provenance lines).
+    whole history.  Returns (pack, held-out bytes).
     """
     import memory
     from pathlib import Path
@@ -875,21 +875,13 @@ def repo_pack(pairs: str, holdout: str, mode: str) -> tuple[bytes, bytes, list[s
     hold_repo, hold_path = split(holdout)
     hold_versions = memory.git_versions(hold_repo, hold_path)[2]
     parts: list[bytes] = []
-    version_count = 0
     for item in filter(None, pairs.split(";")):
         repo, path = split(item)
         versions = memory.git_versions(repo, path)[2]
         if (repo, path) == (hold_repo, hold_path):
             versions = versions[:-1] if mode == "version" else []
         parts.append(b"".join(versions))
-        version_count += len(versions)
-    pack = b"".join(parts)
-    note = [
-        f"- memory pack {len(pack):,} B from {version_count:,} versions",
-        f"- held-out `{hold_path}` at HEAD, {len(hold_versions[-1]):,} B; "
-        f"mode `{mode}`",
-    ]
-    return pack, hold_versions[-1], note
+    return b"".join(parts), hold_versions[-1]
 
 
 def run(
@@ -909,6 +901,7 @@ def run(
     pack_history: str = "",
     holdout: str = "",
     holdout_mode: str = "version",
+    stem: str = "COPY-REPO",
 ) -> int:
     """Train the copy head, or price the zero-training copy policy."""
     import bytecodec
@@ -937,12 +930,18 @@ def run(
     if accuracy and pack_history and holdout:
         modes = ("version", "cross") if holdout_mode == "both" else (holdout_mode,)
         rows = []
-        for mode in modes:
-            pack, data, note = repo_pack(pack_history, holdout, mode)
-            m = generate_accuracy(model, data, cfg, pack=pack)
-            rows.append((mode, m, note))
+        for item in filter(None, holdout.split(";")):
+            for mode in modes:
+                pack, data = repo_pack(pack_history, item, mode)
+                m = generate_accuracy(model, data, cfg, pack=pack)
+                rows.append((item.split(":", 1)[1], mode, m))
+        scope = (
+            "Cross-project"
+            if {mode for _, mode, _ in rows} == {"cross"}
+            else "Repo-grounded"
+        )
         lines = [
-            "# Repo-grounded copy-or-generate LM",
+            f"# {scope} copy-or-generate LM",
             "",
             f"- trunk `{run}`; {cfg.window} B window; longest prior match: "
             f"min {cfg.min_len} B, cap {cfg.cap} B, depth {PACK_DEPTH}; "
@@ -950,18 +949,16 @@ def run(
             "- pack = concatenated git histories; index = a sorted rolling "
             "hash of every min-length window, last depth sources per hash, "
             "each verified byte for byte",
-        ]
-        for _, _, note in rows:
-            lines += note
-        lines += [
             "",
-            "| holdout | pack | coverage | precision | mean span | copy top1 "
-            "| fallback top1 | trunk exact | combined | benefit | recovery |",
-            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| holdout | mode | bytes | pack | coverage | precision | mean span "
+            "| copy top1 | fallback top1 | trunk exact | combined | benefit "
+            "| recovery |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
-        for mode, m, _ in rows:
+        for path, mode, m in rows:
             lines.append(
-                f"| `{mode}` | {m['pack_bytes']:,} | {m['coverage']:.3f} | "
+                f"| `{path}` | `{mode}` | {m['bytes']:,} | "
+                f"{m['pack_bytes']:,} | {m['coverage']:.3f} | "
                 f"{m['precision']:.3f} | {m['span']:.1f} | "
                 f"{m['copy_top1']:.3f} | {m['fallback_top1']:.3f} | "
                 f"{m['trunk_exact']:.3f} | **{m['combined_exact']:.3f}** | "
@@ -975,19 +972,23 @@ def run(
             "construction; a hash miss only lowers coverage.",
             "- the 2 MB generic pack covers 0.784 of held-out code; the repo "
             "memory is the stronger source at the same exactness.",
+            "- `version` keeps the held-out file's earlier versions in the "
+            "pack; `cross` removes its whole history.",
             "- this is a capability metric: copy coverage and exact next-byte "
             "recall, not code length.",
             "",
         ]
         text = "\n".join(lines)
-        cml.write_text(cml.REPORTS / "COPY-REPO.md", text)
+        cml.write_text(cml.REPORTS / f"{stem}.md", text)
         cml.write_json(
-            cml.REPORTS / "copy-repo.json",
+            cml.REPORTS / f"{stem.lower()}.json",
             {
                 "run": run,
                 "window": cfg.window,
                 "holdout": holdout,
-                "rows": [{"mode": mode, **m} for mode, m, _ in rows],
+                "rows": [
+                    {"holdout": path, "mode": mode, **m} for path, mode, m in rows
+                ],
             },
         )
         print(text)
