@@ -1,97 +1,122 @@
 # TODO12 — train the structure, not the bytes
 
-Status: 2026-11-28. Supersedes `TODO11.md` as the working plan.
+Status: 2026-11-29. Supersedes `TODO11.md` as the working plan.
 `TODO11.md` is the record of P2/T2/P1/T1e/RD1, the data-scale runs, and the
 event-only resource path. `TODO9.md` is the research record.
 
 ## 0. Fresh context: start here
 
-- `93 passed`; last code commit `cccd622`; this round adds context events,
-  the charged-total gate, the val curve, seeding, and the pack-token
-  generative LM.
+- `93 passed`; last code commit `27c00bf`.
 - Run `cd cml && uv run pytest tests` before touching anything.
-- Read, in order: `TODO11.md` §3, `cml/reports/
-  LITERAL-LM-pack-events8m-5k.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
-  `LITERAL-LMconfirm-p256.md`, `PACK-SELECT.md`, `PACK-PROBE-full.md`,
-  `TPACK-SCORE.md`, and `products/template-pack/README.md`.
-- Do **not** rerun T1a-T1e or the 48 MB mixed model. Their rows are closed.
-- **T3b passes the uncharged gate; the charged gate passes at 256 spans.**
-  T3b0 smoke, T3b, T3b2 (curve + seeds) and T3d (32 MB) are done.
-- Next: **T3h** — the bitstream format, the epoch-matched byte control,
-  and a d640+drop 20k check. The generative architecture works and scales
-  (`cml struct-lm`); exactness is an opt-in mode (0.155 exact at 1.2092),
-  not the compression default.
+- Read, in order: `cml/reports/STRUCT-LM.md` (the current front),
+  `EXACT-LINES.md`, `PACK-SELECT.md`, `LITERAL-LMconfirm-p256.md`,
+  `PACK-PROBE-full.md`, and `products/template-pack/README.md`.
+- Do **not** rerun T1a-T1e, the 48 MB mixed-vocab model, or the closed
+  sweeps in §2. Their rows are closed.
+- **Two modes of one architecture work end-to-end:**
+  - **Generative** (`cml struct-lm`): pack-token LM that trains and samples.
+    Best **1.0411 bits/byte** at 32.2M params.
+  - **Compression** (`cml literal-lm --events-only --event-context`):
+    event LM + frozen trunk + charged pack table. **0.9446 bpb** vs the
+    1.004 target, exact round-trip, digest recorded.
+- **Next task: T3h — the arithmetic bitstream.** Both modes train and
+  reconstruct exactly, but neither emits a self-contained `.cmlz` stream.
+  That is the remaining product gap. See §3.6 and §6.
 
-Experiment discipline: after every code change, run the smoke in §7 before
+Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
 do not launch blind sweeps or repeat a run without a new hypothesis.
 
-The north star is close: total **0.9446** with the shipped 256-span pack and
-its table charged once, against **1.004**; literal bytes are **0.785**, event
-prediction **0.129**, table **0.031**. The one unmet clause is exactness:
-**5.6%** fully exact lines against **15%**.
+## 0b. The architecture
 
-## 0b. The architecture — one model, four channels
+Four channels, two modes.
 
-1. **Structural pack** — shipped 256-span table (2,895 B compact), the
-   first 256 entries of `a02-1024`; 0.031 bpb once on the test.
-2. **Event LM** — causal transformer over pack ids. Its input history
-   includes the already-decoded literal bytes, so the next span is
-   conditioned on real code. Trained only on event positions. Saved to
-   `runs/struct-<tag>/model.pt` with a `config.json` bound to the pack sha.
+1. **Structural pack** — 1,024 spans (`a02-1024`, 11,333 B) or its 256-span
+   prefix (2,895 B). Compact table, charged once on the evaluated bytes.
+2. **Structural LM** — causal transformer over pack ids. In compression mode
+   the input history includes the already-decoded literal bytes, so the next
+   span is conditioned on real code. In generative mode it predicts spans and
+   bytes on one flat vocabulary.
 3. **Byte trunk** — frozen `-q2048`; codes literal bytes; never retrained.
-4. **Exact-line channel** (optional) — template/fill pack. A line is fully
+4. **Exact-line channel** (opt-in) — template/fill pack. A line is fully
    exact when its fixed bytes and all fills are reconstructible without a
    literal byte.
 
 Decode contract: the pack parse plus literal bytes reproduce the input. The
-report records the SHA-256 digest, the pack sha, the model path, and the
-config, so a decode is verifiable.
+compression report records the SHA-256 digest, the pack sha, the model path,
+and a `config.json`, so a decode is verifiable.
 
-| mode | channels | charged bpb | exact lines |
-|---|---|---:|---:|
-| compression | 1+2+3 | **0.9446** | 0.056 |
-| exact-lines | 1+2+3+4 | 1.2092 | **0.155** |
+| mode | command | channels | charged bpb | exact lines |
+|---|---|---|---:|---:|
+| compression | `literal-lm --event-context` | 1+2+3 | **0.9446** | 0.056 |
+| exact-lines | (opt-in) | 1+2+3+4 | 1.2092 | **0.155** |
+| generative | `struct-lm` | 1+2 (no frozen trunk) | 1.0411 bits/B | n/a |
 
 Exactness is a capability, not a term in the compression objective: the
 template table costs 0.126 bpb and its decisions 0.135. Ship it opt-in.
 See `EXACT-LINES.md`.
 
-Still missing for the product: an arithmetic bitstream encoder/decoder that
-consumes the saved event model and the frozen trunk. The current command
-trains, reconstructs exactly, and writes the artifact; it does not yet emit
-a `.cmlz` stream.
+## 0c. Results
 
-## 0c. Generative mode — the end-to-end LM
+### Compression mode (756,752 B test, table charged)
 
-`cml struct-lm` trains a causal transformer on the **full parsed stream**
-(pack spans + byte tokens) and samples. A span token expands to its bytes,
-so generation decodes to text. Same data, steps, and params:
+| span pack | event bpb | literal bpb | table | charged | note |
+|---:|---:|---:|---:|---:|---|
+| 128 | 0.0397 | 0.9119 | 0.0159 | 0.9675 | under-covered |
+| **256** | **0.1290** | **0.7850** | **0.0306** | **0.9446** | **chosen** |
+| 512 | 0.2928 | 0.6420 | 0.0585 | 0.9932 | |
+| 1,024 | 0.4573 | 0.5227 | 0.1198 | 1.0999 | table too costly |
 
-| recipe (48 MB) | params | val bits/byte | seconds |
+Selected on held-out files, not the test (`PACK-SELECT.md`): 256 spans wins
+at 0.7633 charged; 1,024 misses even +0.03. Seeds 0/1: 0.9446 / 0.9437.
+Artifact `runs/struct-arch-p256/`, digest `05dc8225931ea33b`.
+
+### Generative mode (48 MB train, pack-1,024, 10k steps unless noted)
+
+| recipe | params | val bits/byte | seconds |
 |---|---:|---:|---:|
 | byte control (32 MB) | 4.86M | 1.3273 | 228 |
-| pack-256, d256×6, 10k | 4.93M | 1.2643 | 194 |
-| pack-1024, d256×6, 10k | 5.13M | 1.2428 | 165 |
-| pack-1024, d384×8, 10k | 14.8M | 1.1508 | 295 |
+| byte control, 48 MB, 20k | 4.86M | 1.2619 | 339 |
+| pack-256, d256×6 | 4.93M | 1.2643 | 194 |
+| pack-1024, d256×6 | 5.13M | 1.2428 | 165 |
+| pack-1024, d384×8 | 14.8M | 1.1508 | 295 |
 | pack-1024, d384×8, 20k + drop 0.1 | 14.8M | 1.0860 | 619 |
-| pack-1024, d384×8, 20k + drop + **RoPE** | 14.8M | **1.0550** | 828 |
-| pack-1024, d512×10, 10k | 32.3M | 1.1109 | 519 |
+| pack-1024, d384×8, 20k + drop + RoPE | 14.8M | 1.0550 | 828 |
+| pack-1024, d512×10 | 32.3M | 1.1109 | 519 |
 | pack-1024, d512×10, 20k + drop 0.1 | 32.3M | 1.0460 | 1,084 |
 | **pack-1024, d512×10, 20k + drop + RoPE** | **32.2M** | **1.0411** | **1,253** |
-| pack-1024, d640×12, 10k | 60.0M | 1.1058 | 1,010 |
+| pack-1024, d640×12 | 60.0M | 1.1058 | 1,010 |
 
-The pack vocabulary beats the byte control at equal steps. **Capacity plus
-regularization** is the recipe: d512 with 20k steps and dropout 0.1 reaches
-1.0460. Width alone is not: d640/10k (1.1058) is worse than d512/20k+drop
-at 2× the params. Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop
-1.0860. **RoPE beats learned positions** at the same recipe: d384 1.0860 →
-1.0550 (−2.9%), and d512 1.0460 → **1.0411** (−0.5%). Under **matched
-epochs** the pack vocabulary is +1.5% over a byte
-control (pack 1.2428 / 3.3 epochs vs byte 1.2619 / 3.4 epochs), not the
-5–7% seen at equal steps. Factor and modern heads are ~1–2% worse but ~40%
-faster. Samples and caveats: `reports/STRUCT-LM.md`. Best artifact:
-`runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
+**Capacity plus regularization is the recipe.** Dropout unlocks longer
+training (d384 1.1508 → 1.0860); RoPE beats learned positions (d384 −2.9%,
+d512 −0.5%); width alone loses (d640/10k is worse than d512/20k+drop at 2×
+params). Under **matched epochs** the pack vocabulary is only **+1.5%** over
+the byte control (1.2428 vs 1.2619), not the 5–7% at equal steps. Best
+artifact `runs/struct-lm-pack-1024-d512-48m-rope-drop20k/`.
+
+### Components screened
+
+| variant | flag | verdict |
+|---|---|---|
+| factorized span-vs-byte head | `--factor` | −1.2% quality, ~40% faster |
+| RMSNorm + SwiGLU | `--modern` | −1.0% quality, ~40% faster |
+| residual dropout | `--dropout p` | **+5.8%**, unlocks 20k steps |
+| rotary positions | `--rope` | **+2.9%** at d384, +0.5% at d512 |
+| seq 512 at half updates | `--seq 512` | −3.2%, confounded |
+
+## 0d. Defects found and fixed — do not reintroduce
+
+1. **Event stream dropped literal bytes.** 31.4% of the test was invisible
+   to the event model. Fixed by interleaving decoded bytes as context:
+   event 1.0272 → 0.1290.
+2. **Pack table was uncharged.** A 1,024-span pack looked like a pass but
+   costs 0.12 bpb. Fixed: `charged_bpb` in every report.
+3. **Pack size chosen on the test set.** Fixed by file-level holdout
+   (`PACK-SELECT.md`).
+4. **`--seed` was ignored.** Fixed: `torch.manual_seed(seed)` in `run()`.
+   The flag now changes the result (0.9446 / 0.9437).
+5. **`self.type` as an attribute name** shadows `nn.Module.type`; the heads
+   are `kind` / `span_head` / `byte_head`. Do not rename them back.
 
 ## 1. Shipped — do not regress
 
@@ -111,100 +136,55 @@ faster. Samples and caveats: `reports/STRUCT-LM.md`. Best artifact:
 | pack MCP + diff | `cml tpack --diff`; `cml mcp --pack` | exact diff; `template://` + `pack_search` | `test_tpack.py`, `test_mcp.py` |
 | install transfer | `cml tpack --score` | +0.163 literal bpb; net -0.038 | `TPACK-SCORE.md` |
 | pack probe | `cml memory-probe --pack` | 0.804 total bpb with free ids | `PACK-PROBE-full.md` |
-| **context events** | `cml literal-lm --events-only --event-context` | **0.9446 charged, exact round-trip** | `test_literallm.py` |
+| context events | `cml literal-lm --events-only --event-context` | **0.9446 charged**, digest | `test_literallm.py` |
+| pack-token LM | `cml struct-lm` | **1.0411** bits/B at 32.2M | `test_structlm.py` |
 
 ## 2. What the research established
 
 - Exact copying is a **data-structure** problem; the hash dominates learned
   pointers. The pack is the structural memory, not a compressor.
-- The structural interface reaches **same-size parity** when data grows:
-  2 MB mixed 3.712 / byte 3.369 (gap 0.343); 8 MB mixed 1.661 / byte
-  1.639 (gap 0.022).
-- Ten thousand steps at 2 MB overfit both arms (6.680 / 6.621); more steps
-  on fixed data are not a budget test.
-- The north star must compare to the `-q2048` trunk: 1.109 on the 100 KB
+- Structural parity arrives with data: 2 MB mixed/byte gap 0.343; 8 MB gap
+  0.022. Ten thousand steps at 2 MB overfit both arms.
+- The byte reference is the frozen `-q2048` trunk: 1.109 on the 100 KB
   codebench slice, 0.974 on the 756 KB pack-probe slice.
-- **Event-only prediction was the defect, not the budget.** The old stream
-  dropped the literal bytes (31.4% of the test) that determine the next pack
-  span. Conditioning the event model on the decoded literal bytes cut the
-  event term 1.0272 → 0.5744 at 8 MB/5k and → 0.4221 at 32 MB/20k.
-- **Pack size must be chosen with the table charged.** The 1,024-span pack
-  costs 11,333 B = 0.1198 bpb once and needs event ≤0.361; it reaches 0.457
-  at 32 MB/10k. The 256-span prefix costs 2,895 B = 0.0306 bpb and is the
-  optimum: event 0.1290, literal 0.7850, charged total **0.9446**.
-- **Pack size selected on held-out files, not the test.** Hold out every
-  7th file of the 32 MB prefix (284 files / 4.4 MB) and train on the other
-  1,703 files / 28.3 MB. Charged validation: 128 spans 0.7785, **256
-  0.7633**, 512 0.7954, 1,024 0.8577. The ranking matches the earlier
-  test bracket; 1,024 misses even +0.03 on validation. One test
-  confirmation with 256 spans: **0.9446** charged, round-trip OK.
-- Matched 32 MB/10k, d192×4, event-context on the test: 128 spans 0.9675,
-  256 spans **0.9446**, 512 spans 0.9932, 1,024 spans 1.0999. Seeded
-  256-span runs: 0.9446 (seed 0) / 0.9437 (seed 1). Unseeded run-to-run
-  spread was 0.0027, so the seed call was added to `run()`.
-- The 20k curve (32 MB, 1,024 spans) is still falling on validation:
-  0.4492 / 0.3880 / 0.3688 / 0.3582 at 4k/8k/12k/16k. Test event at 20k is
-  0.4221. The smaller pack wins without more steps.
+- **Event-only prediction was the defect, not the budget** (§0d.1).
+- **Pack size must be chosen with the table charged, on a holdout** (§0d.2-3).
+- The event learning curve is still falling at 20k on validation
+  (0.4492/0.3880/0.3688/0.3582 at 4k/8k/12k/16k), but the 256-span pack
+  clears the total without it.
 - **Fully exact lines are a different mechanism.** The span pack reaches
-  8.8% at 1,024 spans and 5.6% at 256. Adding up to 512 frequent whole lines
-  raises it only to 8.9% for +0.134 bpb. The 15% clause belongs to the
-  template/fill surface (`codebench` 17.6%), not the span parse.
-- The 48 MB mixed-vocab path remains closed: it needs ~24k steps and OOMs at
-  batch 32.
+  8.8% at 1,024 spans, 5.6% at 256; 512 whole-line units raise it only to
+  8.9% for +0.134 bpb. The template surface reaches 15.5% at 1.2092.
+- The 48 MB mixed-vocab path stays closed: ~24k steps, OOM at batch 32.
 
 ## 3. Plan (ordered)
 
-0. **North star — byte code LM with exact structural memory.** Target:
+0. **North star — structural LM with exact structural memory.** Target:
    total ≤**1.004 bpb** on the 756 KB test (trunk 0.974 + 0.03), table
    charged once, exact round-trip, ≥15% fully exact lines.
-   - Current: **0.9446 charged** (event 0.1290 + literal 0.7850 + table
-     0.0306), coverage 0.410, round-trip OK, exact lines 5.6%. Total PASS;
-     exactness MISS.
-0. **T3b0 — smoke** (≤1 min, every code change). **Done.**
-   - 200 KB/100 KB, d64×1, 10 steps, `--event-context`; asserts parse,
-     report, round-trip field, frozen-trunk load. No bpb claim.
-1. **T3b — event-model scale. Done.**
-   - 32 MB train, 10k steps, d192×4, event context, 1,024 spans.
-   - Uncharged total **0.9801** (event 0.4573); charged 1.0999 → MISS.
-     The 1,024-span pack cannot pass once its table is charged.
-2. **T3b2 — curve and targeted hyperparameters. Done.**
-   - 8 MB: 5k 0.5744, 10k 0.5368. 32 MB: 5k 0.5521, 10k 0.4573, 20k
-     0.4221. seq 512 at 5k: 0.5702 (no gain). d384×8 at 5k: 0.6505 (overfit).
-     Validated 20k curve still falling; seeds stable.
-3. **T3d — event data scale. Done for 32 MB.**
-   - 16/32 MB; 32 MB is the current training set. 48 MB costs ~1.5x parse
-     and may still help, but the 256-span pack already clears the total.
-4. **P1b — pack table charged. Done; adopt 256 spans.**
-   - Metric now reports `charged_bpb = total + 8*len(lex.blob())/n`.
-   - Selected on held-out files (284 files / 4.4 MB), not the test:
-     256 spans wins at 0.7633 charged; 1,024 misses. One test confirmation:
-     0.9446. See `PACK-SELECT.md`.
-   - Keep `pack fit` (498 paying spans) as a product; the 256-span prefix
-     is the north-star pack.
-5. **T3g — line-exactness. Measured; keep as a mode.**
-   - K=512 templates: 0.155 exact, 11,950 B table, 1.152 flat standalone.
-   - Union with the span codec: **1.2092** (span 0.948 + template 0.261).
-   - The span path alone: **0.9446** at 0.056 exact. The goals trade; do not
-     merge the tables by default. See `EXACT-LINES.md`.
-   - Product decision: compression mode stays the default; exact-line mode is
-     opt-in for callers that need line recall.
-6. **T3h — generative stream. Recipe found; bitstream next.**
-   - `cml struct-lm` trains and samples end-to-end. Best:
-     d512×10, 48 MB, 20k, dropout 0.1 + RoPE → **1.0411**.
-   - Dropout unlocks longer training: d384 10k 1.1508 → 20k+drop 1.0860.
-     RoPE adds −2.9% at d384, −0.5% at d512. Width alone loses:
-     d640/10k 1.1058.
-   - Artifacts: `runs/struct-lm-<tag>/` (model, config, sample).
-   - Remaining: arithmetic encode/decode, the epoch-matched byte control,
-     and a d640+drop 20k check.
-7. **T3c — factorized event output.** Only if T3g needs event headroom.
-   - Template/cluster first, fill suffix second; or a hierarchical 1,024-way
-     code. Gate: charged total ≤1.004 at equal steps.
-7. **T3e — context-aware events. Done** (this round's main result).
-   - Literal bytes are decoded by the frozen trunk before the next event, so
-     they are free context. Do not regress to event-only streams.
-8. **T3f — model scale.** Deferred; d384×8 overfits 32 MB. Only after data
-   or T3g changes the budget.
+   - **0.9446 charged PASS; round-trip OK; exact lines 0.056 MISS.**
+     Exactness is an opt-in mode, not the compression objective (§0b).
+1. **T3b0 — smoke** (≤1 min, every code change). Done.
+2. **T3b / T3b2 / T3d — event scale, curve, data.** Done; see §0c.
+3. **P1b — pack table charged.** Done; 256 spans chosen on a file holdout.
+4. **T3g — line exactness.** Measured; kept as an opt-in mode
+   (`EXACT-LINES.md`). Do not merge the tables by default.
+5. **T3h-gen — generative LM.** Done: 1.0411 bits/byte at d512+drop+RoPE.
+6. **T3h — arithmetic bitstream. NEXT.**
+   - Emit a self-contained `.cmlz` that decodes to the input with a digest,
+     for both modes. Arithmetic (range) coding over the trained
+     distributions; the pack and model are the header.
+   - Gate: decode digest equals the input; size ≈ the reported bpb;
+     `pytest` covers encode→decode→digest.
+   - Suggested shape: `cml codec encode --model runs/... --in F --out F.cmlz`
+     and `cml codec decode --in F.cmlz --out F`; reuse `codec.py`'s
+     arithmetic coder.
+7. **T3h2 — recipe checks.** Only after the bitstream:
+   - d640×12 + drop + RoPE + 20k (expected small gain, ~2× cost).
+   - One dropout sweep (0.05 / 0.15) at d384 to bracket 0.1.
+   - Do not run a grid; stop when a branch flattens.
+8. **T3c — factorized event output.** Only if a future gate needs event
+   headroom; the factorized head lost 1.2% in generative mode.
 9. **PG1/RD1b** — patch-guard breadth and cross-project install. Product
    hardening, not the blocker.
 
@@ -212,96 +192,78 @@ faster. Samples and caveats: `reports/STRUCT-LM.md`. Best artifact:
 
 | id | hypothesis | command | pass signal | cost |
 |---|---|---|---|---|
-| **T3b0** | smoke after every change | 200 KB/100 KB, d64×1, `--event-context` | parse + report + round-trip | 1 min |
-| **~~T3b~~** | ~~event model scales~~ | done: 1,024 spans uncharged | 0.9801 total; charged miss | done |
-| **~~T3b2~~** | ~~curve, one variable~~ | done: 10k/20k, seq, d384, seeds | charged pass at 256 spans | done |
-| **~~T3d~~** | ~~event data scale~~ | done: 32 MB | 0.4221 event | done |
-| **~~T3e~~** | ~~context-aware events~~ | done: literal bytes as context | event 1.027 → 0.129 | done |
-| **~~P1b~~** | ~~pack table charged~~ | done: file-level selection picks 256 | 0.9446 test, 0.7633 val | done |
-| **~~T3g~~** | ~~template lines + spans~~ | done: exactness is a mode | 0.155 at 1.2092 | done |
-| **T3h** | bitstream + matched control | `cml struct-lm`; `cml codec` | digest match; fair power claim | 1-2 days |
-| **~~T3g-gen~~** | ~~generative pack LM~~ | done: `cml struct-lm` | 3 variants train + sample | done |
-| **T3c** | factorized event output | cluster → suffix head | charged total ≤1.004 | 1 h |
-| **T3f** | model scale | d384×8 after T3g | charged total ≤1.004 | GPU-day |
+| **T3h** | arithmetic bitstream both modes | `cml codec encode/decode` | digest match, size ≈ bpb | 1-2 days |
+| **T3h2a** | d640+drop+RoPE+20k | `struct-lm --d 640 --layers 12 --steps 20000 --dropout 0.1 --rope` | < 1.0411 | 1 h |
+| **T3h2b** | dropout bracket | `--dropout 0.05/0.15` at d384 | beats 0.1 | 40 min |
+| **T3c** | factorized event head | `--factor` on the best recipe | beats flat | 20 min |
 | **PG1** | patch-guard breadth | `cml patch --base --diff` | exact or refusal | 1 CPU-day |
 | **RD1b** | cross-project install | `cml tpack --score --pack a --repo b` | ≥0.15 bpb, exact | 1 day |
 
 ## 5. What not to do
 
-- No event-only stream. Literal bytes are free context after trunk decode;
-  dropping them was the T3b defect.
-- No pack-size claim without `charged_bpb`. A 1,024-span pack is 0.12 bpb of
-  table on a 756 KB slice and turns the gate into a miss.
-- No 48 MB mixed-vocab run; it needs ~24k steps and OOMs at batch 32.
-- No more full-vocab byte training; the frozen `-q2048` trunk is the byte
-  fallback.
-- No vocabulary caps or per-type dual heads as the main path; they were
-  screened at one budget, which does not close a mechanism.
-- No new base training; use the frozen trunk.
-- No claim without an exact round-trip, a digest, or the pack table charged.
-- Do not condemn event prediction from one miss. Check the learning curve,
-  hyperparameters, and defects before changing the mechanism.
+- No event-only stream. Literal bytes are free context after trunk decode.
+- No pack-size claim without `charged_bpb`, and never select on the test.
+- No width-only scaling. d640/10k loses to d512/20k+drop at 2× the params.
+- No 20k+ run without dropout; it overfits (d384/32 MB 20k → 1.2353).
+- No 48 MB mixed-vocab run; it OOMs at batch 32.
+- No new base training; the frozen trunk is the byte fallback.
+- No claim without an exact round-trip, a digest, or the table charged.
+- Do not rename the factorized heads back to `type`/`span`/`byte` (§0d.5).
 
-## 6. Definition of done
-
-The architecture is done when one command:
-
-1. loads the shipped pack and the frozen trunk,
-2. trains or loads the event LM bound to the pack sha,
-3. emits a self-contained bitstream that decodes to the input with a digest,
-4. charges the pack table once and reports size.
-
-Status: 1-2 and exact reconstruction + digest are done (**0.9446 charged**,
-round-trip OK, digest `05dc8225931ea33b`, `runs/struct-arch-p256/`). Step 3 (bitstream) is the remaining
-engineering. Exact lines are an opt-in mode (0.155 at 1.2092), not the
-default path. Every code change gets the smoke first.
-
-## 7. Commands
+## 6. Commands
 
 ```bash
 cd cml
 uv run pytest tests
+
+# --- compression mode: north-star gate (charged, 256 spans) ---
+uv run cml literal-lm --events-only --event-context \
+  --pack runs/a02-256/artifacts/pack.bin --seed 0 \
+  --d 192 --layers 4 --heads 4 --steps 10000 --batch 32 --seq 256 \
+  --train-bytes 32000000 --test-bytes 756752 --tag=arch-p256
+
+# --- compression smoke: run after every change ---
+uv run cml literal-lm --events-only --event-context \
+  --pack runs/a02-256/artifacts/pack.bin \
+  --d 64 --layers 1 --heads 4 --steps 10 --batch 4 --seq 64 \
+  --train-bytes 200000 --test-bytes 100000 --tag=arch-smoke
+
+# --- generative: best recipe (1.0411) ---
+uv run cml struct-lm --rope --dropout 0.1 \
+  --pack runs/a02-1024/artifacts/pack.bin \
+  --d 512 --layers 10 --heads 8 --steps 20000 --batch 32 --seq 256 \
+  --train-bytes 48000000 --test-bytes 756752 \
+  --tag=pack-1024-d512-48m-rope-drop20k
+
+# --- generative smoke ---
+uv run cml struct-lm --rope --dropout 0.1 \
+  --pack runs/a02-256/artifacts/pack.bin --d 64 --layers 1 --heads 4 \
+  --steps 5 --batch 4 --seq 64 --train-bytes 200000 --test-bytes 50000 \
+  --max-new 60 --tag=smoke-rope
+
+# --- products ---
 uv run cml codebench --repo /home/me/hncm/cml --max-bytes 2000000
 uv run cml tpack --repo /home/me/hncm/cml --out /tmp/cml.tpack --search "def "
-uv run cml tpack --diff /tmp/a.tpack /tmp/b.tpack
 uv run cml tpack --score --pack /tmp/a.tpack --repo /home/me/hncm/cml
 uv run cml pack fit runs/a02-1024/artifacts/pack.bin --out /tmp/pack-fit.bin
 uv run cml memory-probe --pack runs/a02-1024/artifacts/pack.bin \
   --bytes 756752 --copy-bpb 0.974
-# smoke: run after every code change
-uv run cml literal-lm --events-only --event-context \
-  --pack runs/a02-256/artifacts/pack.bin \
-  --d 64 --layers 1 --heads 4 --steps 10 --batch 4 --seq 64 \
-  --train-bytes 200000 --test-bytes 100000 --tag=events-smoke
-# north-star gate: charged table, 256 spans, 32 MB, 10k steps
-uv run cml literal-lm --events-only --event-context \
-  --pack runs/a02-256/artifacts/pack.bin \
-  --d 192 --layers 4 --heads 4 --steps 10000 --batch 32 --seq 256 \
-  --train-bytes 32000000 --test-bytes 756752 --tag=ctx32m-p256-s0
-# learning curve (5% val split, 95% train)
-uv run cml literal-lm --events-only --event-context --curve \
-  --pack runs/a02-1024/artifacts/pack.bin \
-  --d 192 --layers 4 --heads 4 --steps 20000 \
-  --train-bytes 32000000 --test-bytes 756752 --tag=ctx32m-20k-curve
-uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
-  --d 256 --layers 6 --heads 8 --steps 10000 --tag=pack-256
-uv run cml struct-lm --pack runs/a02-1024/artifacts/pack.bin \
-  --d 512 --layers 10 --heads 8 --steps 20000 --dropout 0.1 --rope \
-  --train-bytes 48000000 --tag=pack-1024-d512-48m-rope-drop20k
-uv run cml struct-lm --byte-only --d 256 --layers 6 --heads 8 \
-  --steps 10000 --tag=bytes
 uv run cml repo-delta --repo R --sample 100 --seed 0
 uv run cml patch --base B --diff D --expect E
 ```
 
+Artifacts: `runs/struct-arch-p256/` (compression model + config),
+`runs/struct-lm-<tag>/` (generative model, config, sample). The 256-span pack
+is committed at `runs/a02-256/artifacts/pack.bin`; `runs/a02-1024` is the
+full pack.
+
 ## References
 
+- `cml/reports/STRUCT-LM.md`: generative variants, scaling, samples.
+- `cml/reports/EXACT-LINES.md`: exact-line mode and its cost.
+- `cml/reports/PACK-SELECT.md`: file-level pack selection.
+- `cml/reports/LITERAL-LMconfirm-p256.md`: compression confirmation.
 - `TODO11.md`: P2/T2/P1/T1e/RD1, data scale, event-only resource path.
 - `TODO10.md`: previous plan and the B1/T0-T1d/TP1 record.
 - `TODO9.md` §15-16: copy-head and template-fill research.
-- `cml/reports/TEMPLATES.md`, `EVENT-LM.md`, `FILL-COPY.md`,
-  `LITERAL-LM.md`, `LITERAL-LMctx-events32m-20k-curve.md`,
-  `LITERAL-LMctx32m-p256-s0.md`,
-  `LITERAL-LM-pack-events8m-5k.md`, `TPACK.md`, `TPACK-SCORE.md`,
-  `PACK-PROBE-*.md`, `PACK-FIT.md`, `REPO-DELTA.md`.
 - `products/template-pack/README.md`: product surface and limits.
