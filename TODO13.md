@@ -34,9 +34,10 @@ the SFT/DPO pilot. `TODO11.md` and `TODO9.md` are the earlier records.
   **0.852** top-8, exact (`POINTER-TOPK.md`).  The event-fill LM is
   retired as the north-star path: it never sees the raw bytes, and an
   installed 256-fill pack still gives 0.118 conditional.
-- **The next task is T11: the pointer codec as the policy.**  Price the
-  verified top-k index in B/decision and extend the pack; do not return
-  to the event-fill softmax.  T7 is secondary.
+- **The next task is T12: ship the 512 pack.**  The 512 pack holds
+  **0.710** top-4 byte, **0.438** exact, **1.400 B/decision**; wire it
+  into the codec/MCP.  1,024 is a paid option, not a sweep.  T7 is
+  secondary.
 - **DPO is not the next lever.**  It collapsed before; the learned head
   barely moves the ranking, so T9b is closed.
 
@@ -85,6 +86,7 @@ used, selects between exact alternatives, never against a wrong byte.
 | cross-project install, fastapi -> flask | **+0.091 bpb** literal gain; gate 0.15 | `TPACK-SCORE-CROSS.md` |
 | cross-project install, same repo split | **+0.163 bpb**; gate 0.15 pass | `TPACK-SCORE.md` |
 | installed-pack pointer, raw bytes | **0.722 top-4 / 0.852 top-8 byte**, exact | `POINTER-TOPK.md` |
+| installed pack 512, trained 8k | **0.710 top-4 byte**, coverage 0.617, exact **0.438**, 1.400 B/decision | `runs/concept-pointer-code-a512-s8000` |
 | event-fill LM, full fill memory | 0.118 byte-weighted top-4 | representation failure |
 
 The concept memory is complementary: it adds 7.7 points of exact bytes
@@ -134,6 +136,11 @@ pointer is the bridge from representation to selection.
   0.118 is a representation failure: an event stream drops the raw
   bytes, and an installed 256-fill pack still gives 0.118 conditional.
   Retire the event-fill LM as the north-star path.
+- **The pack is the capacity lever.**  A trained 512-unit pack lifts
+  exact span bytes from 0.326 to **0.438** and bytes/decision from
+  1.478 to **1.400** (top-4 verified, literal misses).  A zero-shot 512
+  install loses (0.256), so the pack must train; 1,024 is a paid option,
+  not a sweep.
 - **Cross-project template install misses the 0.15 gate.**  A fastapi
   source pack on flask scores **+0.091 bpb** literal gain (the same-repo
   split passes at +0.163).  Template coverage is 0.199 of flask test
@@ -185,19 +192,22 @@ pointer is the bridge from representation to selection.
    - the same-kind top-4 event pointer is an event-fill policy, not a
      byte-codec fill pointer.  Keep it in `event-lm` until a score tool
      exists; do not duplicate it inside `fillcopy`.
-4. **T11 — pointer codec as the policy. NEXT, CPU.**
-   - Selector: the raw-byte content pointer over the installed 256-unit
-     pack; measured **0.722 top-4 / 0.852 top-8** byte-weighted, exact
-     (`POINTER-TOPK.md`).
-   - Price the verified top-k index in bytes/decision; the codec is
-     already 1.478 B/decision.  Extend the pack/parse if the price wins.
-   - Do not return to the event-fill softmax; it cannot see the bytes.
-5. **T7 — 1-step copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is
+4. **T11 — pointer codec as the policy. DONE.**
+   - 256 pack: **0.722** top-4 byte, exact **0.326**, 1.478 B/decision.
+   - 512 pack (8k steps): **0.710** top-4 byte, coverage 0.617, exact
+     **0.438**, **1.400 B/decision** (top-4 + literal misses).  A
+     zero-shot 512 install loses (0.256), so the pack must train.
+   - The fixed top-4 index is a capability at 256; at 512 it also wins
+     B/decision (1.400 vs 1.478).
+5. **T12 — ship the 512 pack. NEXT, CPU.**  Wire the 512 pack + top-4
+   verified mode into the codec/MCP; keep exactness.  1,024 is a paid
+   option, not a sweep.
+6. **T7 — 1-step copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is
    0.386 coverage at 100% precision and 1.56x.  It cuts checks; it does
-   not move the selection.  Run only after T11's price.
-6. **T8/T10 — done.**  The arity-n concept memory and the complete
+   not move the selection.  Run only after T12.
+7. **T8/T10 — done.**  The arity-n concept memory and the complete
    policy budget are recorded; do not rerun.
-7. **RD1b — cross-project install. DONE, miss.**  A fastapi source pack
+8. **RD1b — cross-project install. DONE, miss.**  A fastapi source pack
    on flask gives **+0.091 bpb** literal gain against the 0.15 gate
    (`TPACK-SCORE-CROSS.md`); the same-repo split passes at +0.163
    (`TPACK-SCORE.md`).  Template coverage (0.199) is the limit; do not
@@ -210,7 +220,8 @@ pointer is the bridge from representation to selection.
 | ~~T9a~~ | fill pointer | `cml event-lm --pointer` | 0.249 top-4, +0.127; head +0.009 | done |
 | ~~T9b~~ | DPO on exact pairs | `cml event-lm --dpo` | closed; DPO collapses, head adds little | closed |
 | ~~T5~~ | product hardening | `cml mcp` codec, `cml patch` | MCP + patch + resume done; RD1b miss +0.091 | done |
-| **T11** | pointer codec as the policy | `cml pointer-topk`, codec price | 0.722 top-4, exact; price B/decision | CPU |
+| ~~T11~~ | pointer codec price | `cml pointer-topk`, 512 run | 256: 0.722 / 0.326 / 1.478; 512: 0.710 / 0.438 / 1.400 | done |
+| **T12** | ship the 512 pack | codec/MCP with 512 + top-4 | exact; 0.438 exact bytes, 1.400 B/decision | CPU |
 | **T7** | 1-step copy gate | copy head on the repo memory | secondary; cuts checks, not selection | paid |
 | ~~RD1b~~ | cross-project install | `cml tpack --score --pack a --repo b` | done; fastapi -> flask +0.091, miss 0.15 | done |
 | ~~T8~~ | arity-n concept memory | `cml concept-union` | 0.954; +0.077 | done |
@@ -226,6 +237,8 @@ pointer is the bridge from representation to selection.
   the ranking, so T9b is closed.
 - **No learned head on top of the restriction.**  It buys +0.009 top-1 /
   +0.042 top-4 on the reachable subset; the restriction buys +0.127.
+- **No untrained pack install.**  A zero-shot 512 pack gives 0.256 exact
+  bytes; the trained 512 gives 0.438.  Install only a trained pack.
 - **No event-fill softmax as the north-star path.**  The event stream
   drops the raw bytes; an installed 256-fill pack still gives 0.118
   byte-weighted top-4.  The installed raw-byte pointer gives 0.722.

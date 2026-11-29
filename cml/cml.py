@@ -8769,6 +8769,7 @@ def run_pointer_topk(run_id: str) -> int:
         raise SystemExit("pointer-topk: corpus train sha mismatch")
     data = corpus.test[: metrics["test_bytes"]]
     res = pointer.eval_topk(model, data, lex)
+    coverage = res["span_bytes"] / max(len(data), 1)
     rows = "\n".join(
         f"| {n} | {v['unweighted']:.3f} | {v['byte']:.3f} |"
         for n, v in sorted(res["topk"].items())
@@ -8779,7 +8780,8 @@ def run_pointer_topk(run_id: str) -> int:
             "",
             f"- run `{run_id}`: {res['units']} installed units, "
             f"{res['spans']:,} span targets, {res['span_bytes']:,} span bytes",
-            f"- held-out test: {len(data):,} B",
+            f"- held-out test: {len(data):,} B; coverage {coverage:.3f}; "
+            f"exact top-4 bytes {coverage * res['topk'][4]['byte']:.3f}",
             "",
             "| k | top-k unweighted | top-k byte-weighted |",
             "|---:|---:|---:|",
@@ -8790,8 +8792,16 @@ def run_pointer_topk(run_id: str) -> int:
             "",
         ]
     )
-    write_text(REPORTS / "POINTER-TOPK.md", text)
-    write_json(REPORTS / "pointer-topk.json", {"run": run_id, **res, "git": git_sha()})
+    tag = (
+        ""
+        if run_id == "concept-pointer-code-p5m-s8000"
+        else f"-{run_id.split('pointer-code-')[-1]}"
+    )
+    write_text(REPORTS / f"POINTER-TOPK{tag}.md", text)
+    write_json(
+        REPORTS / f"pointer-topk{tag.lower()}.json",
+        {"run": run_id, **res, "git": git_sha()},
+    )
     print(text)
     return 0
 

@@ -1,7 +1,7 @@
 # Pointer top-k: exact unit selection over the installed pack
 
 - run `concept-pointer-code-p5m-s8000`: 256 installed units, 97,608 span targets, 341,444 span bytes
-- held-out test: 756,752 B
+- held-out test: 756,752 B; coverage 0.451; exact top-4 bytes 0.326
 
 | k | top-k unweighted | top-k byte-weighted |
 |---:|---:|---:|
