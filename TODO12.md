@@ -54,8 +54,8 @@ event-only resource path. `TODO9.md` is the research record.
   ratio default; the 256 is the fast arm.
 - **Next task: T5 — product hardening, CPU-only.** Repo memory/delta,
   CMLP fast arm, patch-guard breadth, cross-project install, MCP.  New
-  compute is capped by §0e: T0 CPU default, T1 ≤2 min on request, T2 ≤15
-  min by exception, 20k/48 MB/32M+ banned.
+  compute is capped by §0e: T0 CPU default, T1 ≤2 min inference on
+  request, T2 ≤5 min inference by exception, no training runs.
 
 Experiment discipline: after every code change, run the smoke in §6 before
 any training claim. Change one variable per run, use the learning curve, and
@@ -201,8 +201,8 @@ scarce resource.
 |---|---|---|---|
 | **T0** | CPU only | evaluate existing artifacts, reports, codecs, products | **yes** |
 | **T1** | ≤ 2 min GPU | inference, 4 KiB codec proof, one forward check | on request |
-| **T2** | ≤ 15 min GPU | one small training run with a pre-registered stop rule | exception only |
-| banned | — | 20k-step runs, 48 MB base training, 32M+ models, sweeps | no |
+| **T2** | ≤ 5 min GPU | inference only, one pre-registered question | exception only |
+| banned | — | training runs, 20k steps, 48 MB, 32M+, sweeps | no |
 
 Every future experiment must state: the hypothesis, the one changed
 variable, the stop rule, and the expected information gain.  If the
@@ -212,8 +212,8 @@ answer already exists in `runs/` or `reports/`, read it instead.
 **Strategic consequence.**  The neural branch is frozen as a research
 artifact.  The product is the zero-training surface: the frozen `-q2048`
 trunk (0.974), repo memory/delta, exact fill-copy, tpack, patch guard,
-MCP, and the `struct-lm` bitstream for existing artifacts.  No new base
-training and no new 20k-step run until a product gate pays for it.
+MCP, CMLP, and the `struct-lm` bitstream for existing artifacts.  No
+training runs at all; T2 is inference only and needs a paid product gate.
 
 ## 0f. Product ledger
 
@@ -379,8 +379,8 @@ ratio mode.
 - No 20k+ run without dropout; it overfits (d384/32 MB 20k → 1.2353).
 - No 48 MB mixed-vocab run; it OOMs at batch 32.
 - No new base training; the frozen trunk is the byte fallback.
-- No 20k-step run, 48 MB training run, or 32M+ model without a paid
-  product gate (§0e).  The neural branch is frozen.
+- No training run without a paid product gate (§0e).  The neural branch
+  is frozen; T2 is inference only.
 - No experiment whose expected gain is below seed noise (≈0.005 bits/B);
   read the existing run instead.
 - No claim without an exact round-trip, a digest, or the table charged.
