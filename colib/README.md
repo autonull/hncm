@@ -1,8 +1,10 @@
 # CoLib — the Concept Library Model
 
-Status: 2026-11-29. Design contract, experiment program, and product
-plan. No result yet. This directory is the source of truth for the goal.
-`TODO*.md` are milestone ledgers; they serve this document.
+Status: 2026-11-30. Design contract, experiment program, and product
+plan. The results are in this file and in `RESULTS-*.md`; the negative
+ledger is `RESULTS-NEGATIVE.md`. This directory is the source of truth
+for the goal. `TODO*.md` are milestone ledgers; they serve this
+document.
 
 ## 0. One sentence
 
@@ -237,7 +239,7 @@ harvest order are in `PRODUCTS.md`.
 | P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
 | P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
-| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | prototype: `pointer.complete`, sound | every accepted program parses; 0-1/20 reach 32+ B |
+| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | **shipped CLI**: `pointer-codec complete` | every returned program parses; 17/20 reach 32+ B on two seeds; 0/20 carry a statement |
 | P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
@@ -268,8 +270,9 @@ is 1.673 charged bpb vs 1.550 for the 21.9M byte trunk (+0.123); the
 5M −0.120 win reverses because the pointer overfits the 7.24 MB split
 (train loss 0.917, held-out 1.589). The **text control fails**
 (`RESULTS-TEXT.md`): 1.953 vs 1.827 (+0.127 equal-param, +0.099
-equal-FLOPs). Generation and zero-shot pack swap fail
-(`RESULTS-GATES.md`).
+equal-FLOPs). Free generation and zero-shot pack swap fail
+(`RESULTS-GATES.md`); the constrained completer is separate
+(`RESULTS-COMPLETE.md`).
 **E0 verdict: the equal-quality LM claim is dead at 7-10 MB of training
 data.** Keep the auditable codec (P1/P3) and the pack adapter (P2);
 publish the negative. The compression and fast-decode claims are also
@@ -344,8 +347,10 @@ decisions. The seq-256 seeds are 1.639–1.666. See `RESULTS-1H.md`. The
 1.265 bpb figure is a 19.5M trunk on 48 MB, not an equal-parameter
 baseline.
 
-This meets the **−0.10 strong code gate on two seeds**. Generation
-(2/32) and zero-shot pack swap still fail.
+This meets the **−0.10 strong code gate on two seeds**. Free
+generation (2/32) and zero-shot pack swap still fail; the constrained
+completer returns a valid program for 17/20 headers, 0/20 substantive
+(`RESULTS-COMPLETE.md`).
 
 ### E1 — holes and composition
 
@@ -429,15 +434,17 @@ parameter-matched code result at 5M: the q512 pointer is 1.573 charged bpb mean 
 (−0.121) at 1.73x fewer decisions, meeting the strong −0.10 gate (it
 reverses at 20M); a 1.5-minute 75:25 source-replay fit adds a
 repo pack at +0.003 source and −0.110 target, beating LoRA r8 (2.264)
-at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`).
+at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`); a sound,
+complete-by-construction decoder: 17/20 valid programs at 32+ B on two
+model seeds, 0 tag mismatches, exact round-trip (`RESULTS-COMPLETE.md`).
 
 **Plausible.** The exact codec is useful as an auditable and
 provenance product; a small cortex over events wins on sequential
 depth, pack size, and adaptation; generation quality improves with
 holes or a constrained decode.
 
-**Unproven.** a complete generated program (free 0/32; oracle 0-1/20
-at 32+ B; `RESULTS-COMPLETE.md`); generation quality at 5.2M/20M;
+**Unproven.** semantic generation quality (0/20 non-docstring bodies;
+free 0/32; `RESULTS-COMPLETE.md`); generation quality at 5.2M/20M;
 zero-shot
 pack swap (repo pack 3.513 vs 1.997); the LoRA comparison for G5; holes
 at scale; induction that lowers held-out DL.
@@ -482,10 +489,13 @@ LM is not. E0 settled the difference for minutes, not weeks.
    for the byte trunk (−0.121), with 1.73x fewer decisions and exact
    0.617 copy. **It reverses at 20M (+0.123; `RESULTS-CODE-20M.md`).**
    The seq-256 seeds are 1.639–1.666. See `RESULTS-1H.md`.
-1. **Generation: free fails; guarded prefix passes.** Free samples
-   parse 2/32. A parser-guarded decode returns a **valid prefix 4/4** at
-   T=0.8 on both q512 seeds (10–537 B). Next: typed holes (E1) to make
-   the prefix longer and compositional, not more temperature sweeps.
+1. **Generation: free fails; the constrained completer works.** Free
+   samples parse 2/32 and free-running diverges from a real parse in
+   ~2 elements (top-1 0.484). `pointer.complete` now prices the
+   structural closer and returns a **valid MAP program 17/20 on two
+   model seeds** over held-out headers (0/20 with a non-docstring
+   statement), exact and attributed. Next: a generation fit for
+   semantics, not a decoder fix; typed holes (E1) stay gated.
 2. **Pack-swap gate: G5 passes.** A 75:25 / 1k fit keeps code at
    1.589 (base 1.586) and moves repo from 1.997 to 1.887, exact, in
    ~90 s. LoRA r8 at the same time reaches repo 2.264 and code 1.573.
@@ -534,6 +544,8 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `cml/reports/CODEC-BASELINES.md` — the codec vs gzip/xz/zstd.
 - `RESULTS-NORTHSTAR.md` — the north star measured in 37 s: two duties,
   100% attribution, 90 s pack adaptation.
+- `RESULTS-COMPLETE.md` — sound completion: 17/20 valid programs on
+  two seeds, 0/20 substantive.
 - `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.

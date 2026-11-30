@@ -80,10 +80,15 @@ emitted byte resolves; a new pack is absorbed in 90 s with exactness
 intact; a concept is retired by editing data and the codec stays exact.
 
 **Not proven.** Quality parity. At 20M params the same architecture
-loses to a byte trunk on code (+0.123 charged) and text (+0.127);
-generation parses 2/32. The memory half of the north star is real and
-shipped. The quality half is falsified at 7–10 MB of training data
-(`RESULTS-CODE-20M.md`, `RESULTS-TEXT.md`).
+loses to a byte trunk on code (+0.123 charged) and text (+0.127).
+Free generation parses 2/32 and diverges from a real parse in ~2
+elements. The constrained completer (`pointer.complete`) now returns a
+valid, exact, attributed MAP program for 17/20 held-out headers on
+two model seeds, but
+0/20 carries a statement (`RESULTS-COMPLETE.md`). The memory half and
+the constrained generative duty are real and shipped. The quality half
+is falsified at 7–10 MB of training data (`RESULTS-CODE-20M.md`,
+`RESULTS-TEXT.md`).
 
 That is the honest state: an exact, installable, attributable concept
 memory with a proven adaptation path and an unproven generative core.

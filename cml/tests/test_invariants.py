@@ -629,6 +629,29 @@ def test_pointer_verify_and_pack_ops() -> None:
     assert diff["retired"] == [1, 2] and diff["added"] == []
 
 
+def test_pointer_extendable_prefixes() -> None:
+    import pointer
+
+    for blob in (
+        b"x = ",
+        b"import ",
+        b"def f():",
+        b"def f():\n    ",
+        b'def f():\n    """doc',
+    ):
+        assert pointer._extendable(blob), blob
+    for blob in (b"x = )", b"def f(:", b"class :"):
+        assert not pointer._extendable(blob), blob
+
+
+def test_pointer_closers() -> None:
+    import pointer
+
+    assert pointer._closers(b"x = (1,") == b")"
+    assert pointer._closers(b'def f():\n    """doc') == b'"""\n'
+    assert pointer._closers(b"def f():\n    x = 1\n") == b""
+
+
 def test_pointer_complete_is_sound() -> None:
     import ast
 
@@ -649,5 +672,6 @@ def test_pointer_complete_is_sound() -> None:
         if res["ok"]:
             assert ast.parse(res["program"])
             assert res["emitted"] >= 32
+            assert sum(b - a for a, b, _ in res["tags"]) == len(res["program"])
         else:
             assert res["emitted"] >= 0

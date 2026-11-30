@@ -9034,8 +9034,11 @@ def run_pointer_codec(
     temperature: float = 1.0,
     top_k: int = 0,
     device: str = "auto",
+    min_emit: int = 32,
+    max_steps: int = 48,
+    width: int = 6,
 ) -> int:
-    """Encode, decode, trace, generate, verify, or gate-check a pack."""
+    """Encode, decode, trace, generate, complete, verify, or gate-check a pack."""
     import pointer
 
     dev = _pointer_device(device)
@@ -9067,6 +9070,33 @@ def run_pointer_codec(
             )
         )
         return 0
+    if op == "complete":
+        res = pointer.complete(
+            pc,
+            src,
+            nbytes=nbytes,
+            temperature=temperature,
+            top_k=top_k or 8,
+            max_steps=max_steps,
+            min_emit=min_emit,
+            width=width,
+        )
+        copied = sum(b - a for a, b, t in res["tags"] if t.startswith("copy@"))
+        print(
+            json.dumps(
+                {
+                    "run": run_id,
+                    "ok": res["ok"],
+                    "emitted": res["emitted"],
+                    "steps": res["steps"],
+                    "copy_fraction": copied / max(len(res["program"]), 1),
+                    "tags": [[a, b, t] for a, b, t in res["tags"]],
+                    "text": res["program"].decode("utf-8", "replace"),
+                },
+                indent=1,
+            )
+        )
+        return 0 if res["ok"] else 1
     if op == "verify":
         data = src.read_bytes() if src is not None else _pointer_test(metrics)
         res = pointer.verify(pc, data)
@@ -9410,6 +9440,16 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--top-k", type=int, default=0)
     gen.add_argument("--seed", type=int, default=0)
     gen.add_argument("--device", default="auto")
+    cpl = pcds.add_parser("complete")
+    cpl.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    cpl.add_argument("--prompt", default="")
+    cpl.add_argument("--bytes", dest="nbytes", type=int, default=256)
+    cpl.add_argument("--min-emit", type=int, default=32)
+    cpl.add_argument("--max-steps", type=int, default=48)
+    cpl.add_argument("--top-k", type=int, default=8)
+    cpl.add_argument("--width", type=int, default=6)
+    cpl.add_argument("--temperature", type=float, default=1.0)
+    cpl.add_argument("--device", default="auto")
     ver = pcds.add_parser("verify")
     ver.add_argument("--run", default="concept-pointer-code-a512-s8000")
     ver.add_argument("--in", dest="input", type=Path)
@@ -9966,6 +10006,21 @@ def main(argv: list[str] | None = None) -> int:
                 temperature=a.temperature,
                 top_k=a.top_k,
                 device=a.device,
+            )
+        if a.op == "complete":
+            prompt = a.prompt.encode() if a.prompt else None
+            return run_pointer_codec(
+                a.op,
+                a.run,
+                prompt,
+                None,
+                nbytes=a.nbytes,
+                top_k=a.top_k,
+                device=a.device,
+                temperature=a.temperature,
+                min_emit=a.min_emit,
+                max_steps=a.max_steps,
+                width=a.width,
             )
         if a.op == "verify":
             return run_pointer_codec(a.op, a.run, a.input, device=a.device)

@@ -82,7 +82,9 @@ Not a narrative, a list:
 4. **Pack-sized adaptation.** 1,000 replay steps: source +0.003,
    target −0.110, both exact, ~90 s.
 5. **One cortex, two duties.** Codec at 0.6269 copy and generation at
-   100% tag coverage from the same weights (`RESULTS-NORTHSTAR.md`).
+   100% tag coverage from the same weights (`RESULTS-NORTHSTAR.md`);
+   the constrained completer returns a valid program for 17/20 headers
+   on two model seeds (`RESULTS-COMPLETE.md`).
 
 The north star was about a model whose vocabulary is an installable,
 exact, attributable library. That part is real and shipped. The

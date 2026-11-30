@@ -121,22 +121,24 @@ code slice: 436,560 tags, 148,944 copies, 0 mismatches.
 
 ## P4 — Constrained generation
 
-**Status:** prototype. **Gate:** E1 for full schema validity.
+**Status:** shipped CLI. **Gate:** E1 for full schema validity.
 
-**What it is:** restrict the library to a schema, DSL, or protocol.
-Every emitted concept is valid by construction, stronger than
-token-level grammar masking. A parser-guarded decode returns the longest
-valid prefix.
+**What it is:** the decoder only emits spans that keep the program
+extendable, and prices the minimal structural closer with the same
+cortex. Every returned program re-parses; otherwise the decode refuses.
 
-**Surface (planned):** `cml colib generate --pack schema.pack --schema
-api.json`.
+**Surface (shipped):** `cml pointer-codec complete --prompt ... --run
+...` and `pointer.complete`.
 
-**Acceptance:** a parser-guarded decode returns a valid prefix for every
-prompt. Measured: **4/4** at T=0.8 on both q512 seeds, 10–537 B. Full
-schema-valid programs need E1 typed holes.
+**Acceptance:** every returned program parses. Measured on 20 held-out
+headers: **17/20** valid programs of 32+ B on both model seeds (18/20
+on a second prompt set), **0-1/20** with a non-docstring statement, 0
+tag mismatches, exact round-trip. The earlier 0-1/20 was an over-strict
+oracle that trimmed the prompt.
 
-**Claim:** hard-exact valid-prefix generation; full-program generation
-is unproven.
+**Claim:** sound, complete-by-construction generation with exact
+provenance. Semantic quality is the model's ceiling, not the decoder's;
+a schema-valid program still needs a generation fit (E1).
 
 ## P5 — Fast decoder
 

@@ -1149,32 +1149,147 @@ def pack_diff(a: codec.Lexicon, b: codec.Lexicon) -> dict:
     }
 
 
+_EXTEND_SUFFIXES = (
+    b"1",
+    b"x",
+    b"a",
+    b"pass",
+    b"None",
+    b"0",
+    b"ValueError",
+    b"1\n",
+    b"x\n",
+    b"pass\n",
+    b"\n",
+    b"\n\n",
+    b":\n    pass",
+    b":\n        pass",
+    b":\n            pass",
+    b":\n                pass",
+    b"\n    pass",
+    b"\n        pass",
+    b"\n            pass",
+    b"\n                pass",
+    b" + 1",
+    b" = 1",
+    b" as x:\n    pass",
+    b" in x:\n    pass",
+)
+
+
 def _parses(blob: bytes) -> bool:
     try:
         ast.parse(blob)
-    except SyntaxError, ValueError:
+    except SyntaxError, ValueError, UnicodeDecodeError:
         return False
     return True
 
 
+def _closers(blob: bytes) -> bytes:
+    """The minimal suffix that closes open quotes and brackets.
+
+    A small lexer: it skips strings and comments and stacks `([{`. The
+    suffix is `quote`, then the closing brackets in reverse order.
+    """
+    stack: list[int] = []
+    i, n = 0, len(blob)
+    quote = b""
+    while i < n:
+        b = blob[i]
+        if quote:
+            if blob.startswith(quote, i):
+                if len(quote) > 1 or not blob.startswith(quote * 2, i):
+                    i += len(quote)
+                    quote = b""
+                    continue
+            if b == 92 and len(quote) == 1:
+                i += 2
+                continue
+            i += 1
+            continue
+        if b in (34, 39):
+            triple = blob.startswith(blob[i : i + 1] * 3, i)
+            quote = blob[i : i + (3 if triple else 1)]
+            i += len(quote)
+            continue
+        if b == 35:
+            j = blob.find(b"\n", i)
+            i = n if j < 0 else j
+            continue
+        if b in (40, 91, 123):
+            stack.append(b)
+        elif b in (41, 93, 125) and stack:
+            stack.pop()
+        i += 1
+    out = quote + (b"\n" if len(quote) == 3 else b"")
+    closes = {40: b")", 91: b"]", 123: b"}"}
+    return out + b"".join(closes[x] for x in reversed(stack))
+
+
 def _extendable(blob: bytes) -> bool:
-    """True if `blob` parses or is a prefix of some program (heuristic)."""
-    try:
-        ast.parse(blob)
+    """True if `blob` parses or a witness completion parses.
+
+    Sound: a `True` has an explicit witness `blob + suffix` that parses.
+    Incomplete by construction: the suffix catalog is small, so some
+    legal prefixes are refused. The final program is always re-parsed.
+    """
+    if _parses(blob):
         return True
-    except SyntaxError as exc:
-        msg = exc.msg or ""
-        return any(
-            key in msg
-            for key in (
-                "unexpected EOF",
-                "never closed",
-                "expected an indented block",
-                "unterminated string literal",
-            )
-        )
-    except ValueError, UnicodeDecodeError:
-        return False
+    closer = _closers(blob)
+    for head in (b"", closer):
+        for suffix in _EXTEND_SUFFIXES:
+            if _parses(blob + head + suffix):
+                return True
+    return False
+
+
+def _tags(pc: PointerCodec, program: bytes) -> list[tuple[int, int, str]]:
+    """Tag every byte copy@offset or ~neural; contiguous by construction."""
+    offs = pc.lex.offsets()
+    k = len(pc.lex.units)
+    tags: list[tuple[int, int, str]] = []
+    pos = 0
+    for elem in elements(program, pc.lex):
+        elem = int(elem)
+        if elem < k:
+            n = len(pc.lex.units[elem])
+            tags.append((pos, pos + n, f"copy@{offs[elem]}"))
+        else:
+            n = 1
+            tags.append((pos, pos + 1, "~neural"))
+        pos += n
+    return tags
+
+
+def _close(
+    pc: PointerCodec,
+    cache: list[KV],
+    h: torch.Tensor | None,
+    pos: int,
+    out: bytearray,
+    closer: bytes,
+    score: float,
+) -> tuple[float, bytes] | None:
+    """Price the minimal structural closer with the model; verify the program."""
+    if not closer or pos + 16 >= pc.seq:
+        return None
+    cache2 = [KV(kv.k.clone(), kv.v.clone()) for kv in cache]
+    hh, pp, sc = h, pos, score
+    for elem in [int(x) for x in elements(closer, pc.lex)]:
+        if hh is None:
+            cdf = pc.first
+        else:
+            q, _ = pc._probs(hh)
+            cdf = pc._cums(q[None])[0]
+        p = np.diff(cdf).astype(np.float64)
+        if elem < len(p):
+            sc += float(np.log(max(p[elem], 1e-12)))
+        hh = pc._feed(cache2, elem, pp)
+        pp += 1
+        if pp >= pc.seq:
+            return None
+    program = bytes(out) + closer
+    return (sc, program) if _parses(program) else None
 
 
 def complete(
@@ -1184,15 +1299,17 @@ def complete(
     seed: int = 0,
     temperature: float = 1.0,
     top_k: int = 8,
-    max_steps: int = 512,
+    max_steps: int = 48,
     min_emit: int = 32,
+    width: int = 6,
 ) -> dict:
-    """Constrained decode: every emitted span keeps the program extendable.
+    """Constrained decode: the highest-scoring complete program, or a refusal.
 
-    The pointer proposes its top-k units and bytes; the oracle accepts the
-    first that still parses or can still be extended. The decode stops at a
-    complete program. A refusal is explicit. The result is sound: it never
-    returns a program the parser rejects.
+    A beam of prefixes keeps the model's top-k units and bytes. At every
+    node the model prices the minimal structural closer (quotes and
+    brackets); the closer is emitted only if the whole program parses.
+    Every returned program re-parses, so the result is sound. The MAP
+    program is returned; a refusal is explicit. Every byte is tagged.
     """
     prompt = prompt or b""
     lines = prompt.split(b"\n")
@@ -1209,72 +1326,79 @@ def complete(
         if pos == pc.seq:
             cache = _cache(pc.model, pc.device)
             pos, h = 0, None
-    out = bytearray(prompt)
-    tags: list[tuple[int, int, str]] = []
-    offs = pc.lex.offsets()
+    beams = [(0.0, cache, h, pos, bytearray(prompt))]
+    best: tuple[float, bytes] | None = None
     steps = 0
-    while steps < max_steps and len(out) - len(prompt) < nbytes:
+    while beams and steps < max_steps:
         steps += 1
-        if h is None:
-            c, bq = pc.first, pc.bytes
-        else:
-            q, bq = pc._probs(h)
-            c = pc._cums(q[None])[0]
-            if bq is not None:
-                bq = pc._cums(bq[None])[0]
-        p = np.diff(c).astype(np.float64)
-        if temperature > 0:
-            p = np.power(p, 1.0 / temperature)
-        p /= p.sum()
-        order = np.argsort(-p)[: max(1, top_k)]
-        chosen = None
-        for sym in order.tolist():
-            start = len(out)
-            if pc.k and sym < pc.k:
-                start_elem = sym
-                out += pc.lex.units[sym]
-                tag = f"copy@{offs[sym]}"
+        nxt = []
+        for score, cache, h, pos, out in beams:
+            done = _close(pc, cache, h, pos, out, _closers(bytes(out)), score)
+            if done is not None and len(done[1]) - len(prompt) >= min_emit:
+                if best is None or done[0] > best[0]:
+                    best = done
+            if pos >= pc.seq:
+                continue
+            if h is None:
+                cdf = pc.first
             else:
-                byte = (sym - pc.k) if pc.joint else sym
-                if not 0 <= byte < 256:
+                q, _ = pc._probs(h)
+                cdf = pc._cums(q[None])[0]
+            p = np.diff(cdf).astype(np.float64)
+            if temperature != 1.0:
+                p = np.power(p, 1.0 / temperature)
+            total = p.sum()
+            p = p / total if total > 0 else np.ones_like(p) / p.size
+            for sym in np.argsort(-p)[: max(1, top_k)].tolist():
+                if pc.k and sym < pc.k:
+                    out2 = out + pc.lex.units[sym]
+                    elem = sym
+                else:
+                    byte = (sym - pc.k) if pc.joint else sym
+                    if not 0 <= byte < 256:
+                        continue
+                    out2 = bytearray(out)
+                    out2.append(byte)
+                    elem = pc.k + byte
+                if len(out2) - len(prompt) > nbytes:
                     continue
-                out.append(byte)
-                start_elem = pc.k + byte
-                tag = "~neural"
-            if _extendable(bytes(out)):
-                tags.append((start, len(out), tag))
-                chosen = start_elem
+                if not _extendable(bytes(out2)):
+                    continue
+                child = score + float(np.log(max(p[sym], 1e-12)))
+                if _parses(bytes(out2)) and len(out2) - len(prompt) >= min_emit:
+                    if best is None or child > best[0]:
+                        best = (child, bytes(out2))
+                    continue
+                cache2 = [KV(kv.k.clone(), kv.v.clone()) for kv in cache]
+                h2 = pc._feed(cache2, elem, pos)
+                nxt.append((child, cache2, h2, pos + 1, out2))
+        if not nxt:
+            break
+        nxt.sort(key=lambda row: -row[0])
+        seen: set[bytes] = set()
+        beams = []
+        for row in nxt:
+            key = bytes(row[4])
+            if key in seen:
+                continue
+            seen.add(key)
+            beams.append(row)
+            if len(beams) >= width:
                 break
-            del out[start:]
-        if chosen is None:
-            return {
-                "ok": False,
-                "program": bytes(out),
-                "emitted": len(out) - len(prompt),
-                "steps": steps,
-                "tags": tags,
-            }
-        if _parses(bytes(out)) and len(out) - len(prompt) >= min_emit:
-            return {
-                "ok": True,
-                "program": bytes(out),
-                "emitted": len(out) - len(prompt),
-                "steps": steps,
-                "tags": tags,
-            }
-        h = pc._feed(cache, chosen, pos)
-        pos += 1
-        if pos == pc.seq:
-            buf = buf[-(pc.seq // 2) :]
-            cache = _cache(pc.model, pc.device)
-            h = None
-            for i, elem in enumerate(buf):
-                h = pc._feed(cache, elem, i)
-            pos = len(buf)
+    if best is not None:
+        program = best[1]
+        return {
+            "ok": True,
+            "program": program,
+            "emitted": len(program) - len(prompt),
+            "steps": steps,
+            "tags": _tags(pc, program),
+        }
+    out = bytes(beams[0][4]) if beams else prompt
     return {
         "ok": False,
-        "program": bytes(out),
+        "program": out,
         "emitted": len(out) - len(prompt),
         "steps": steps,
-        "tags": tags,
+        "tags": _tags(pc, out),
     }
