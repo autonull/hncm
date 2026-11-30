@@ -417,6 +417,11 @@ adaptation, that is still a strong result and a real product.
 
 ## 10. Can we achieve it?
 
+**Proven (measured, `RESULTS-NORTHSTAR.md`).** One cortex serves both
+duties: exact codec at 0.6269 copy and generation at 100% tag coverage
+on the same weights; 113,697 contiguous tags with 0 mismatches; a new
+pack absorbed by 1,000 steps of 75:25 replay (code 1.5886 vs 1.586,
+repo 1.8871 vs 1.997), both exact.
 **Proven.** Exact concept emission; content-addressed install; neural
 pricing; 0.62–0.99 exact copy coverage; a verified gate with 100%
 precision; pack induction; arithmetic framing; provenance; a
@@ -525,6 +530,8 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `cml/reports/POINTER-REPO.md` — repo holdout, 0.556 copy at 512.
 - `cml/reports/POINTER-PACK1024.md` — 1,024 pack loses 0.272 bpb.
 - `cml/reports/CODEC-BASELINES.md` — the codec vs gzip/xz/zstd.
+- `RESULTS-NORTHSTAR.md` — the north star measured in 37 s: two duties,
+  100% attribution, 90 s pack adaptation.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.

@@ -1,0 +1,84 @@
+# North star, measured: one cortex, two duties, pack-sized adaptation
+
+Status: 2026-11-30. Proof from shipped weights only. No training, no
+sweep. Wall time **37 s** on one 3080.
+
+The north star (`README.md` §0): a byte-level model whose vocabulary is
+an exact, installable concept library — one distribution that both
+codes and generates, with every emitted byte attributable, and domain
+adaptation paid as a pack plus a short fit.
+
+Each clause below is measured, not asserted.
+
+## Clause 1 — one cortex, two duties
+
+Same weights, same library, `colib-joint-a512-q512-s8000`, one process.
+
+| duty | bytes | result |
+|---|---:|---|
+| A: exact codec | 200,000 held-out code | frame 43,031 B, copy **0.6269**, round-trip **exact** |
+| B: generate | 256 | 256/256 bytes tagged, 40 copy spans, 200 spans |
+
+Duty A compresses and verifies. Duty B samples and tags. Both come from
+one forward pass over one installed pack; no second model, no
+tokenizer, no retrain.
+
+## Clause 2 — every byte attributable
+
+| check | value |
+|---|---:|
+| spans tagged | 113,697 |
+| tags contiguous over the slice | yes |
+| `copy@offset` resolved into the pack | 0 mismatches |
+| copy-tagged bytes | 0.6269 of output |
+
+The audit is mechanical: each `copy@` tag is a byte range checked
+against the installed pack blob. Zero mismatches on 200,000 B. The full
+756,752 B slice was checked separately: 436,560 tags, 148,944 copies,
+0 mismatches (`cml/reports/POINTER-CODEC-a512.md`).
+
+## Clause 3 — adaptation is a pack plus a short fit
+
+`colib-mix75-1k-q512`: 1,000 steps of 75:25 source replay, ~90 s.
+
+| target | base | after fit | exact |
+|---|---:|---:|---|
+| code (source) | 1.586 | **1.5886** | yes |
+| repo (new pack) | 1.997 | **1.8871** | yes |
+
+A new domain costs a 5,922 B pack and 1,000 steps. The source moves
+0.003; the target improves 0.110. That is pack-sized adaptation, not a
+model run. LoRA r8 at the same wall time reaches repo 2.264: it does
+not adapt the target.
+
+## What this does and does not prove
+
+**Proven.** The library is data; one cortex serves both duties; every
+emitted byte resolves; a new pack is absorbed in 90 s with exactness
+intact.
+
+**Not proven.** Quality parity. At 20M params the same architecture
+loses to a byte trunk on code (+0.123 charged) and text (+0.127);
+generation parses 2/32. The memory half of the north star is real and
+shipped. The quality half is falsified at 7–10 MB of training data
+(`RESULTS-CODE-20M.md`, `RESULTS-TEXT.md`).
+
+That is the honest state: an exact, installable, attributable concept
+memory with a proven adaptation path and an unproven generative core.
+
+## Reproduce
+
+```bash
+cd cml
+uv run python - <<'PY'
+import cml, codec, pointer, json
+data = cml.code_corpus().test[:200_000]
+run = cml.RUNS / "colib-joint-a512-q512-s8000"
+m = pointer.load_model(run / "model.pt")
+lex = codec.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
+pc = pointer.PointerCodec(m, lex)
+print(pointer.provenance(pc, data)["copy_fraction"])
+print(pc.continuation(b"def solve(n):", 256, 0, temperature=0.8)[1][:3])
+print(json.loads((cml.RUNS / "colib-mix75-1k-q512" / "metrics.json").read_text()))
+PY
+```
