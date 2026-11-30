@@ -46,7 +46,7 @@ A head-only fit recovers to 2.407; still worse. Report:
 ## 4. Generation quality — falsified at 5–20M
 
 Free sampling parses 2/32. `pointer.complete` returns a valid program
-for 17/20 held-out headers, 0-1/20 with a statement; `pointer-genfit`
+for 16/20 held-out headers, 3/20 with a statement; `pointer-genfit`
 (3,000 steps, 102 s) reaches 20/20 statement bodies.
 Reports: `RESULTS-COMPLETE.md`, `RESULTS-GATES.md`.
 
@@ -85,8 +85,8 @@ Not a narrative, a list:
    target −0.110, both exact, ~90 s.
 5. **One cortex, two duties.** Codec at 0.6269 copy and generation at
    100% tag coverage from the same weights (`RESULTS-NORTHSTAR.md`);
-   the constrained completer returns a valid program for 17/20 headers
-   on two model seeds (`RESULTS-COMPLETE.md`).
+   the constrained completer returns a valid program for 16/20 headers
+   and the fit for 20/20 statements (`RESULTS-COMPLETE.md`).
 
 The north star was about a model whose vocabulary is an installable,
 exact, attributable library. That part is real and shipped. The

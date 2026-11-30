@@ -83,11 +83,11 @@ intact; a concept is retired by editing data and the codec stays exact.
 loses to a byte trunk on code (+0.123 charged) and text (+0.127).
 Free generation parses 2/32 and diverges from a real parse in ~2
 elements. The constrained completer (`pointer.complete`) now returns a
-valid, exact, attributed MAP program for 17/20 held-out headers on
-two model seeds; a 102 s docstring-free fit moves statement bodies to
-20/20 (`RESULTS-COMPLETE.md`). Semantic correctness is untested. The memory half and
-the constrained generative duty are real and shipped. The quality half
-is falsified at 7–10 MB of training data (`RESULTS-CODE-20M.md`,
+valid, exact, attributed MAP program for 16/20 held-out headers
+(3/20 with a statement); a 102 s docstring-free fit moves statement
+bodies to 20/20 (`RESULTS-COMPLETE.md`). Semantic correctness is
+untested. The memory half and the constrained generative duty are real
+and shipped. The quality half is falsified at 7–10 MB of training data (`RESULTS-CODE-20M.md`,
 `RESULTS-TEXT.md`).
 
 That is the honest state: an exact, installable, attributable concept

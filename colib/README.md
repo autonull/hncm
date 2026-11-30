@@ -349,7 +349,8 @@ baseline.
 
 This meets the **−0.10 strong code gate on two seeds**. Free
 generation (2/32) and zero-shot pack swap still fail; the constrained
-completer returns a valid program for 17/20 headers, 0/20 substantive
+completer returns a valid program for 16/20 headers (3/20 with a
+statement); a 102 s fit reaches 20/20 statements
 (`RESULTS-COMPLETE.md`).
 
 ### E1 — holes and composition
@@ -435,9 +436,10 @@ parameter-matched code result at 5M: the q512 pointer is 1.573 charged bpb mean 
 reverses at 20M); a 1.5-minute 75:25 source-replay fit adds a
 repo pack at +0.003 source and −0.110 target, beating LoRA r8 (2.264)
 at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`); a sound,
-complete-by-construction decoder: 17/20 valid programs at 32+ B on two
-model seeds, 0 tag mismatches, exact round-trip; a 102 s docstring-free
-fit moves statement bodies 0/20 -> 20/20 (`RESULTS-COMPLETE.md`).
+complete-by-construction decoder: 16/20 valid programs at 32+ B with
+the shipped decode (3/20 with a statement), 0 tag mismatches, exact
+round-trip; a 102 s docstring-free fit moves statement bodies to
+20/20 (`RESULTS-COMPLETE.md`).
 
 **Plausible.** The exact codec is useful as an auditable and
 provenance product; a small cortex over events wins on sequential
@@ -493,10 +495,10 @@ LM is not. E0 settled the difference for minutes, not weeks.
 1. **Generation: free fails; the constrained completer works.** Free
    samples parse 2/32 and free-running diverges from a real parse in
    ~2 elements (top-1 0.484). `pointer.complete` now prices the
-   structural closer and returns a **valid MAP program 17/20 on two
-   model seeds** over held-out headers (0/20 with a non-docstring
-   statement), exact and attributed. `pointer-genfit` (3,000 steps,
-   102 s) removes docstrings from the train text; with a repeat
+   structural closer and returns a **valid MAP program 16/20** over
+   held-out headers (3/20 with a non-docstring statement), exact and
+   attributed. `pointer-genfit` (3,000 steps, 102 s) removes
+   docstrings from the train text; with a repeat
    penalty, statement bodies move 0/20 -> **20/20**; hole prompts
    add a statement 9/10; semantic correctness is untested. Typed
    holes (E1) stay gated.
