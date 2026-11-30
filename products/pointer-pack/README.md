@@ -28,7 +28,7 @@ inspectable and versionable.
   the frame cost.
 - Zero-shot install: fit first (`pointer-adapt`).
 
-Evidence: `colib/RESULTS-NORTHSTAR.md`, `../PRODUCTS.md` (P6).
+Evidence: `colib/RESULTS-NORTHSTAR.md`, `../README.md` (P6).
 
 ## Evaluate
 - **Unit:** retired ids and tag mismatches.
@@ -36,4 +36,4 @@ Evidence: `colib/RESULTS-NORTHSTAR.md`, `../PRODUCTS.md` (P6).
 - **Baseline:** the full pack; diff reports added/removed/retired.
 - **Cost:** CPU; no retrain.
 - **Fair read:** a data edit; it does not fix the frame cost.
-- **Evidence:** `colib/RESULTS-NORTHSTAR.md`, `PRODUCTS.md` (P6).
+- **Evidence:** `colib/RESULTS-NORTHSTAR.md`, `README.md` (P6).

@@ -229,31 +229,19 @@ the contract, the experiment log, and the gates.
 
 ## 6. Product harvest
 
-Every phase must ship a usable artifact. A research result alone is not
-a deliverable. Product sheets are in `../products/`; acceptance
-tests, gates, and the harvest order are in `../products/PRODUCTS.md`.
+Every phase must ship a usable artifact. A research result alone is
+not a deliverable. The product sheets, the evaluation matrix, the
+P0–P9 ledger, the harvest order, and the decision live in
+`../products/README.md`; this document is the goal and the contract.
 
-| # | product | what ships | unlocked by | status | honest claim |
-|---|---|---|---|---|---|
-| P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | **falsified at 20M** | the 5M win reverses at scale; exact products survive |
-| P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
-| P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | **shipped CLI**: `pointer-adapt` | 34 s fit: target −0.339 payload bpb (−21%), source −0.006, exact; zero-shot still fails |
-| P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
-| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | **shipped CLI + gen-fit** | every returned program parses; 16/20 base (3 statement), **20/20 statement** after a 102 s docstring-free fit |
-| P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
-| P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
-| P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
-| P8 | **novelty telemetry** | exact payload cost as an OOD signal; `pointer-novelty` | E0 | **shipped CLI** | 4.11 vs 1.59-1.81 payload bpb (2.3x) on a 50 KB suite; relative cost, not a probability |
-| P9 | **benchmark + paper** | the technique, the gates, the negatives | E0–E3 | planned; the harvest page is `../products/HARVEST.md` | a new architecture, or a strong negative |
+Two anchors ship: the exact codec (P1/P3) and the exact repo memory
+(P6). P2 adds a 34 s domain fit and P8 an exact OOD cost; P4 ships as
+a sound completer with a 102 s data fit. The quality claim (P0) is
+falsified at 20M; the compression and speed claims are dead. P5, P7,
+and P9 are not productized.
 
-Product rules:
-
-- P1 and P6 are products today. Do not break them.
-- E0 failed at 20M on code and text. P2, P3, P5 survive as exact-memory
-  products; P4, P7 (holes/librarian) are gated off on this axis. P9
-  becomes a strong negative plus the exact-memory products.
-- A product claim must name its gate and its baseline. No claim without
-  a charged pack and a fixed holdout.
+A product claim must name its gate and its baseline. No claim without
+a charged pack and a fixed holdout.
 
 ## 7. Experiment program
 
@@ -555,7 +543,8 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `RESULTS-NOVELTY.md` — P8: payload cost 1.59-1.81 in-domain vs
   4.11 OOD, exact.
 - `RESULTS-ADAPT.md` — P2: 34 s fit, target −21% payload bpb, exact.
-- `../products/HARVEST.md` — every product on one page, and the decision.
+- `../products/README.md` — every product, the evaluation matrix,
+  the ledger, and the decision on one page.
 - `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
