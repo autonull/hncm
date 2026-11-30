@@ -111,6 +111,21 @@ pack, and decoder write statement bodies. Semantic correctness is
 untested and the names often repeat; this is statement-bearing code,
 not correct code.
 
+## Hole completion
+
+The same fit model on a stricter prompt: 10 held-out functions with the
+last body statement removed. The prompt is the real function prefix;
+`complete` writes the missing statement.
+
+| prompts | valid | new statement |
+|---:|---:|---:|
+| 10 | **10** | **9** |
+
+Examples (`lines = ['']`, `return (float('inf'))`,
+`return [list(reversed(G))]`) are structurally right for the real
+context. One case closed the block as `else:\n    return` without a
+value; it parses but adds no statement. 259 s.
+
 ## The honest state
 
 The architecture generates a valid, exact, attributable program for

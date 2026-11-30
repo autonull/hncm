@@ -159,7 +159,8 @@ raw bytes -> greedy parse against the installed 512-unit pack
      own structural closer in a beam and penalises recent repeats; every
      returned program parses. Base: **16/20** valid, 3/20 statement.
      `pointer-genfit` (3,000 steps, 102 s, docstring-free train) moves
-     statement bodies to **20/20** with 0 tag mismatches and exact
+     statement bodies to **20/20** (10/10 on a second set; hole
+     prompts 9/10 new statements) with 0 tag mismatches and exact
      round-trip. `pointer-codec complete` and MCP `pointer_complete`
      are the surfaces. Report: `colib/RESULTS-COMPLETE.md`.
    - P3: **DONE (2026-11-30).** `pointer-codec trace` and the MCP

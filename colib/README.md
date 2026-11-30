@@ -497,8 +497,8 @@ LM is not. E0 settled the difference for minutes, not weeks.
    model seeds** over held-out headers (0/20 with a non-docstring
    statement), exact and attributed. `pointer-genfit` (3,000 steps,
    102 s) removes docstrings from the train text; with a repeat
-   penalty, statement bodies move 0/20 -> **20/20**; semantic
-   correctness is untested. Typed
+   penalty, statement bodies move 0/20 -> **20/20**; hole prompts
+   add a statement 9/10; semantic correctness is untested. Typed
    holes (E1) stay gated.
 2. **Pack-swap gate: G5 passes.** A 75:25 / 1k fit keeps code at
    1.589 (base 1.586) and moves repo from 1.997 to 1.887, exact, in
