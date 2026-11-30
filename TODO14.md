@@ -7,7 +7,7 @@ realizer. The event-fill LM is retired. The product is the raw-byte
 content pointer over an installed, trained pack. E0 is DONE and negative
 at 20M on both code and text; the equal-quality LM claim is dead at
 7-10 MB of training data. The exact 512 codec survives as a
-compression/provenance product (`colib/RESULTS-CODE-20M.md`).
+auditable codec, not a compressor (`cml/reports/CODEC-BASELINES.md`).
 T13 repo 512 copies 0.556 (gate fail); T12b 1,024 buys copy at
 +0.272 bpb (keep 512). The 512 pack is the Pareto point. All planned
 items are closed; the remaining work is P2/P3/P5 packaging and the
@@ -15,7 +15,7 @@ negative write-up (§4.7).
 
 ## 0. Fresh context
 
-- `114 passed`; run `cd cml && uv run pytest tests` before touching code.
+- `115 passed`; run `cd cml && uv run pytest tests` before touching code.
 - Read, in order: `colib/README.md` (the goal); this file;
   `colib/RESULTS-1H.md`; `colib/RESULTS-CODE-20M.md`;
   `colib/RESULTS-TEXT.md`;
@@ -104,11 +104,11 @@ raw bytes -> greedy parse against the installed 512-unit pack
      equal-FLOPs), exact round-trip at 0.730 copy
      (`colib/RESULTS-TEXT.md`).
    - **Verdict:** the equal-quality LM claim is dead at 7-10 MB of
-     training data. Keep the exact-memory products (P2 pack adapter,
-     P3 provenance, P5 fast decode), publish the negative, and gate
+     training data. Keep P1 exactness, P2 pack adapter, P3 provenance;
+     publish the negative, and gate
      off E1/E2 on this axis. The 512 codec still ships as a
-     compression/provenance product (0.620 copy, 1.7334 B/decision,
-     exact).
+     auditable codec (0.620 copy, 1.7334 B/decision, exact), not a
+     compressor: it is 14.6% larger than xz -9e.
 3. **T13 — repo holdout. DONE (2026-11-30), FAIL on copy.**
    - This is a data point for the exact codec product (P1), not an
      equal-quality claim; see `colib/README.md` §7.
@@ -145,10 +145,15 @@ raw bytes -> greedy parse against the installed 512-unit pack
    T8/T10 (arity-n and policy record), T3 (compression; retired).
 7. **Remaining work (outside this ledger).**
    - P2: package the pack adapter (the 75:25 / 1k fit is proven).
-   - P3: expose the provenance tags as an API.
-   - P5: package the span-advancing decoder.
-   - P9: write the negative (E0 at 20M, T13, T12b) and the exact
-     codec's product sheet.
+   - P3: **DONE (2026-11-30).** `pointer-codec trace` and the MCP
+     `pointer_provenance` tag every span `copy@pack-offset` or
+     `~neural`. On the 756,752 B slice: 436,560 tags, 148,944 copies,
+     0 mismatches against the pack.
+   - P1/P5: do not package as compression or speed. The codec is
+     11,000x slower than zstd and 14.6% larger than xz; the audit path
+     is P3.
+   - P9: write the negative (E0 at 20M, T13, T12b, the codec vs
+     stock compressors) and the audit product sheet.
    - Not planned: E1 holes, E2 librarian, 2,048 packs, DPO.
 
 ## 5. Commands
@@ -213,6 +218,7 @@ PY
 | E0 text control (DONE, FAIL) | charged bpb <= baseline + 0.03 at 20M on enwik8 | high | claim dead at this scale |
 | E0 code 20M pair (DONE, FAIL) | code gate holds at scale | high | claim stays at 5M |
 | E0 verdict (DONE) | 20M parity on code and text | high | keep exact products; publish negative |
+| P1 compressor claim (DONE, FAIL) | frame <= xz -9e | high | ship as an audit codec, not compression |
 | T13 repo 512 (DONE, FAIL) | >=0.60 copy at <=2.0 on the repo holdout | high | complete policy stays; 1,024 is the lever |
 | T12b 1,024 (DONE, FAIL) | copy >0.620 at <=1.7334 | high | keep 512; more copy costs 0.272 bpb |
 | north star | 0.75+ copy at <=2.0 | low-medium | needs a 2,048 pack + selector |
@@ -244,6 +250,8 @@ PY
   B/decision (gate fail).
 - `reports/POINTER-PACK1024.md`: T12b 1,024 pack, 0.721 copy but
   1.858 shared bpb (gate fail).
+- `reports/CODEC-BASELINES.md`: the codec is 14.6% larger than xz
+  -9e and 250x slower; it is not a compressor.
 - `runs/concept-pointer-enwik8_10m-p20m-s6000/`,
   `runs/base-byte-10m-s0/`, `runs/base-byte-20m-s0/`,
   `runs/concept-pointer-code-p20m-s8000/`,

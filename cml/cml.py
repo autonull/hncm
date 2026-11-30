@@ -8979,12 +8979,17 @@ def run_pointer_codec(
     dst: Path | None = None,
     min_copy: float | None = None,
     max_bpd: float | None = None,
+    limit: int = 200,
 ) -> int:
-    """Encode, decode, or gate-check with the installed pointer pack."""
+    """Encode, decode, trace, or gate-check with the installed pointer pack."""
     import pointer
 
     model, lex, metrics = pointer.load_run(RUNS / run_id)
     pc = pointer.PointerCodec(model, lex, half=True)
+    if op == "trace":
+        res = pointer.provenance(pc, src.read_bytes(), limit)
+        print(json.dumps({"run": run_id, "path": str(src), **res}, indent=1))
+        return 0
     if op == "encode":
         blob = pc.encode(src.read_bytes())
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -9307,11 +9312,14 @@ def main(argv: list[str] | None = None) -> int:
     pcr.add_argument("--in", dest="input", type=Path)
     pcr.add_argument("--min-copy", type=float)
     pcr.add_argument("--max-bpd", type=float)
-    for name in ("encode", "decode"):
+    for name in ("encode", "decode", "trace"):
         row = pcds.add_parser(name)
         row.add_argument("--run", default="concept-pointer-code-a512-s8000")
         row.add_argument("--in", dest="input", type=Path, required=True)
-        row.add_argument("--out", type=Path, required=True)
+        if name == "trace":
+            row.add_argument("--limit", type=int, default=200)
+        else:
+            row.add_argument("--out", type=Path, required=True)
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9839,6 +9847,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "pointer-codec":
         if a.op == "roundtrip":
             return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)
+        if a.op == "trace":
+            return run_pointer_codec(a.op, a.run, a.input, None, limit=a.limit)
         return run_pointer_codec(a.op, a.run, a.input, a.out)
     if a.cmd == "concept-codec":
         import tpack

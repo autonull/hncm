@@ -2,6 +2,9 @@
 
 Status: 2026-11-29. T12 shipped. The installed 512 pack is the product
 pointer codec, exposed by the CLI and the MCP.
+**Not a compressor:** it is 14.6% larger than xz -9e and 12.9% larger
+than zstd -19 on the same slice (`CODEC-BASELINES.md`). Its claim is
+exact span emission and provenance.
 
 ## TL;DR
 
@@ -10,6 +13,7 @@ pointer codec, exposed by the CLI and the MCP.
 | held-out code round-trip | exact | 756,752 B exact | pass |
 | copy fraction | >= 0.617 | **0.620** | pass |
 | B/decision | <= 1.733 | **1.7334** | pass at 3 dp |
+| compression vs xz -9e | — | 152,156 B vs 129,916 B | **loses 14.6%** |
 
 Frame: 152,156 B for 756,752 B, 436,560 decisions, 148,944 spans.
 
@@ -36,7 +40,11 @@ uv run cml pointer-codec encode --run concept-pointer-code-a512-s8000 \
   --in file.py --out file.pointer
 uv run cml pointer-codec decode --run concept-pointer-code-a512-s8000 \
   --in file.pointer --out file.py
+uv run cml pointer-codec trace --run concept-pointer-code-a512-s8000 \
+  --in file.py --limit 20
 ```
+`trace` prints the spans `(start, end, copy@pack-offset | ~neural)` as
+JSON; it is the audit surface.
 
 The decoder decodes all windows; the byte length is optional.
 
@@ -48,9 +56,18 @@ uv run cml mcp --index <repo-index> --run runs/concept-pointer-code-a512-s8000
 
 The `pointer_roundtrip` tool takes `run`, `path`, and `version`. It
 returns the exact flag, frame bytes, copy fraction, decisions, and
-B/decision for one indexed file. It is a separate tool: the Template
-Pack path (`concept_roundtrip`) is unchanged.
+B/decision for one indexed file. The `pointer_provenance` tool adds
+`limit` and returns byte spans tagged `copy@offset` or `~neural`; that
+is the product claim that survives the compressor comparison. Both are
+separate tools: the Template Pack path (`concept_roundtrip`) is
+unchanged.
 
+## Audit check (2026-11-30)
+- 436,560 spans tagged; 148,944 are copies; the tags are contiguous
+  over the 756,752 B slice; every `copy@offset` resolves into the
+  installed pack blob with **0 mismatches**; copy 0.6199.
+- The offset is into the pack, not into the output: the tag proves the
+  byte is an installed unit, not that it repeats earlier text.
 ## Provenance
 
 - run: `runs/concept-pointer-code-a512-s8000` (local, gitignored)

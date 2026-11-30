@@ -5,7 +5,8 @@ Resources: every file as `repo://<path>` (latest) or `repo://<path>@<n>`.
 With `--pack`, also serves Template Packs as `template://<name>`
 (pinned version `template://<name>@<sha256>`) plus `pack_search` and
 `concept_roundtrip` (exact encode/decode of one indexed file).
-With `--run`, also serves the installed pointer pack `pointer_roundtrip`.
+With `--run`, also serves the installed pointer pack: `pointer_roundtrip`
+and `pointer_provenance` (byte tags).
 Every read decodes the exact chain and checks its SHA; search is exact text.
 Run: `uv run cml mcp --index <repo-index>`.
 """
@@ -127,6 +128,23 @@ POINTER_TOOLS = [
                 "run": {"type": "string"},
                 "path": {"type": "string"},
                 "version": {"type": "integer", "default": -1},
+            },
+            "required": ["run", "path"],
+        },
+    },
+    {
+        "name": "pointer_provenance",
+        "description": (
+            "Decode one indexed file and tag every byte span `copy@offset` or "
+            "`~neural` (offset into the installed pack); exact or refusal."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string"},
+                "path": {"type": "string"},
+                "version": {"type": "integer", "default": -1},
+                "limit": {"type": "integer", "default": 200},
             },
             "required": ["run", "path"],
         },
@@ -455,6 +473,26 @@ def call(
         res = pointer.roundtrip(pointer.PointerCodec(model, lex, half=True), data)
         if not res["exact"]:
             return _text("pointer_roundtrip: decode mismatch", True)
+        return _text(json.dumps({"run": run, "path": path, **res}, indent=1))
+    if name == "pointer_provenance":
+        if runs is None:
+            return _text("pointer_provenance: no pointer runs loaded", True)
+        if index is None:
+            return _text("pointer_provenance: no repo index loaded", True)
+        import pointer
+
+        run = str(args.get("run", ""))
+        try:
+            model, lex, _ = runs.load(run)
+            path = str(args.get("path", ""))
+            data = index.version(path, int(args.get("version", -1)))
+        except (KeyError, IndexError) as exc:
+            return _text(f"pointer_provenance: {type(exc).__name__}: {exc}", True)
+        pc = pointer.PointerCodec(model, lex, half=True)
+        try:
+            res = pointer.provenance(pc, data, max(1, int(args.get("limit", 200))))
+        except ValueError as exc:
+            return _text(f"pointer_provenance: {exc}", True)
         return _text(json.dumps({"run": run, "path": path, **res}, indent=1))
     if index is None:
         return _text(f"{name}: no repo index loaded", True)

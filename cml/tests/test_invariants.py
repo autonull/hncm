@@ -134,6 +134,19 @@ def test_pointer_roundtrip() -> None:
     assert empty.decode(blob) == data
     res = pointer.roundtrip(pc, data)
     assert res["exact"] and res["bytes"] == len(data)
+    prov = pointer.provenance(pc, data)
+    assert prov["exact"] and prov["bytes"] == len(data)
+    assert prov["tags"] and prov["spans"] >= len(prov["tags"])
+    assert all(a < b for a, b, _ in prov["tags"])
+    assert all(t[2].startswith("copy@") or t[2] == "~neural" for t in prov["tags"])
+    assert prov["copy_fraction"] == pytest.approx(res["copy_fraction"])
+    assert len(pointer.provenance(pc, data, 2)["tags"]) <= 2
+    blob = lex.blob()
+    for a, b, tag in prov["tags"]:
+        assert a < b
+        if tag.startswith("copy@"):
+            off = int(tag[5:])
+            assert blob[off : off + (b - a)] == data[a:b]
     big = data * 8
     cfg = pointer.PointerConfig(
         d=32, layers=1, heads=4, seq=512, active=8, steps=2, batch=2

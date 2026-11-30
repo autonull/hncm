@@ -234,11 +234,11 @@ harvest order are in `PRODUCTS.md`.
 | # | product | what ships | unlocked by | status | honest claim |
 |---|---|---|---|---|---|
 | P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | **falsified at 20M** | the 5M win reverses at scale; exact products survive |
-| P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | 0.62 copy, 1.7334 B/decision, exact; repo 0.556 at 512; 1,024 costs +0.272 bpb |
+| P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
-| P3 | **provenance API** | every output byte tagged `copy@offset` or `~neural` | E0 | prototype | auditable generation at byte granularity |
+| P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
 | P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | prototype: 4/4 valid prefixes at T=0.8, 10–537 B | valid prefix by construction; full program unproven |
-| P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype | fewer sequential steps at equal quality |
+| P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
 | P8 | **novelty telemetry** | gate abstention + pack charge as an OOD signal | E0 | planned | a runtime "out of my depth" signal |
@@ -271,9 +271,10 @@ is 1.673 charged bpb vs 1.550 for the 21.9M byte trunk (+0.123); the
 equal-FLOPs). Generation and zero-shot pack swap fail
 (`RESULTS-GATES.md`).
 **E0 verdict: the equal-quality LM claim is dead at 7-10 MB of training
-data.** Keep the exact-memory products (P2 pack adapter, P3 provenance,
-P5 fast decode) and publish the negative. A head-fit adaptation is no
-longer on the critical path.
+data.** Keep the auditable codec (P1/P3) and the pack adapter (P2);
+publish the negative. The compression and fast-decode claims are also
+falsified (`CODEC-BASELINES.md`). A head-fit adaptation is no longer on
+the critical path.
 
 **Arms** (same corpus, same split, seed 0):
 
@@ -425,7 +426,7 @@ reverses at 20M); a 1.5-minute 75:25 source-replay fit adds a
 repo pack at +0.003 source and −0.110 target, beating LoRA r8 (2.264)
 at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`).
 
-**Plausible.** The exact codec is useful as a compression and
+**Plausible.** The exact codec is useful as an auditable and
 provenance product; a small cortex over events wins on sequential
 depth, pack size, and adaptation; generation quality improves with
 holes or a constrained decode.
@@ -440,14 +441,18 @@ charged vs 1.550 for the 21.9M byte trunk (+0.123), reversing the
 (+0.127 equal-param, +0.099 equal-FLOPs; `RESULTS-TEXT.md`). The
 equal-quality LM claim is dead at 7-10 MB of training data.
 
-**Out of scope.** Frontier general-model quality on one 3080. A claim
-that this beats GPT-scale models. Compression ratio as the product.
+**Falsified.** compression as the product: the exact codec frame is
+152,156 B vs xz -9e 129,916 B (+14.6%) and zstd -19 132,616 B
+(+12.9%), at 250x the encode time and 11,000x the decode time
+(`CODEC-BASELINES.md`). It is an auditable codec, not a compressor.
 
-**Honest answer:** the exact-memory products (verified copy, provenance,
-pack adaptation, fast decode) are achievable on this hardware and are
-worth shipping. The equal-quality LM claim is not: it wins at 5M, then
-loses at 20M on both code and text. No, a general frontier LM is not.
-E0 settled the difference for minutes, not weeks.
+**Out of scope.** Frontier general-model quality on one 3080. A claim
+that this beats GPT-scale models.
+
+**Honest answer:** the auditable codec (P1/P3) and the pack adapter
+(P2) are achievable on this hardware and are worth shipping. The
+equal-quality LM and compression claims are not. No, a general frontier
+LM is not. E0 settled the difference for minutes, not weeks.
 
 ## 11. Risks and kill criteria
 
@@ -482,7 +487,8 @@ E0 settled the difference for minutes, not weeks.
    negative** (`RESULTS-CODE-20M.md`, `RESULTS-TEXT.md`). The 5M code
    win does not survive scale; the equal-quality claim is dead at
    7-10 MB. Stop this branch. The surviving work is the exact-memory
-   product line (P2/P3/P5) and a published negative.
+   line (P1 exactness, P2 adapter, P3 provenance) and a published
+   negative. The compression claim is falsified (`CODEC-BASELINES.md`).
 4. **Weeks:** holes and librarian are **gated off**: the generation and
    adaptation gates did not pass at scale. Do not start them on this
    axis.
@@ -518,6 +524,7 @@ E0 settled the difference for minutes, not weeks.
 - `cml/reports/POINTER-CODEC-a512.md` — exact codec, T12 gate.
 - `cml/reports/POINTER-REPO.md` — repo holdout, 0.556 copy at 512.
 - `cml/reports/POINTER-PACK1024.md` — 1,024 pack loses 0.272 bpb.
+- `cml/reports/CODEC-BASELINES.md` — the codec vs gzip/xz/zstd.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.

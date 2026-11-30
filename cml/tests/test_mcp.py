@@ -254,3 +254,60 @@ def test_mcp_global_ranges(tmp_path: Path) -> None:
     assert got == versions[1:]
     assert header["sizes"] == [2, 2]
     assert index.latest("b.py") == b"c\n"
+
+
+def test_mcp_pointer_provenance(tmp_path: Path) -> None:
+    import pytest
+
+    if not __import__("torch").cuda.is_available():
+        pytest.skip("byte codec uses cuda")
+    import codec
+    import pointer
+
+    data = b"def f(x):\n    return x + 1\n" * 8
+    full = codec.build_lexicon(data * 4, size=8, min_count=2, cap=4)
+    lex = codec.Lexicon(full.units[:8])
+    cfg = pointer.PointerConfig(
+        d=32, layers=1, heads=4, seq=32, active=8, steps=2, batch=2
+    )
+    model, losses = pointer.train_pointer(pointer.elements(data, lex), lex.units, cfg)
+    run = tmp_path / "tiny-run"
+    pointer.save_model(run / "model.pt", model, cfg, losses)
+    (run / "lexicon.bin").write_bytes(lex.blob())
+    (run / "metrics.json").write_text("{}")
+    idx = tmp_path / "idx"
+    idx.mkdir()
+    blob = memory.encode_chain([data], "a.py", ["c0"], memory.ChainConfig())
+    (idx / "a.py.cmlh").write_bytes(blob)
+    (idx / "manifest.json").write_text(
+        json.dumps(
+            {
+                "stats": {"exact": True},
+                "files": [{"path": "a.py", "file": "a.py.cmlh"}],
+            }
+        )
+    )
+    index = mcp_server.Index(idx)
+    runs = mcp_server.Runs([run])
+    listed = mcp_server.handle(
+        index, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, runs=runs
+    )
+    names = {t["name"] for t in listed["result"]["tools"]}
+    assert {"pointer_roundtrip", "pointer_provenance"} <= names
+    out = mcp_server.handle(
+        index,
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "pointer_provenance",
+                "arguments": {"run": "tiny-run", "path": "a.py", "limit": 3},
+            },
+        },
+        runs=runs,
+    )
+    row = json.loads(out["result"]["content"][0]["text"])
+    assert row["exact"] is True and row["bytes"] == len(data)
+    assert row["tags"] and len(row["tags"]) <= 3
+    assert all(t[2].startswith("copy@") or t[2] == "~neural" for t in row["tags"])

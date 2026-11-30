@@ -1061,3 +1061,25 @@ def roundtrip(pc: PointerCodec, data: bytes) -> dict:
         "decisions": decisions,
         "B_per_decision": len(data) / max(decisions, 1),
     }
+
+
+def provenance(pc: PointerCodec, data: bytes, limit: int | None = None) -> dict:
+    """Decode `data` and tag every span `copy@pack-offset` or `~neural`."""
+    payload = pc.encode(data)
+    got, spans = pc.decode(payload, len(data), trace=True)
+    if got != data:
+        raise ValueError("pointer: provenance mismatch")
+    k = len(pc.lex.units)
+    offs = pc.lex.offsets()
+    tags = [(a, b, f"copy@{offs[s]}" if s < k else "~neural") for a, b, s in spans]
+    if limit is not None:
+        tags = tags[: max(0, limit)]
+    span_bytes = sum(b - a for a, b, s in spans if s < k)
+    return {
+        "bytes": len(data),
+        "frame": len(payload),
+        "exact": True,
+        "spans": len(spans),
+        "copy_fraction": span_bytes / max(len(data), 1),
+        "tags": tags,
+    }
