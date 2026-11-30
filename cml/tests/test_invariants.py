@@ -134,6 +134,9 @@ def test_pointer_roundtrip() -> None:
     assert empty.decode(blob) == data
     res = pointer.roundtrip(pc, data)
     assert res["exact"] and res["bytes"] == len(data)
+    assert res["payload_bpb"] > 0
+    nov = pointer.novelty(pc, data, data)
+    assert nov["exact"] and abs(nov["ratio"] - 1.0) < 1e-12
     prov = pointer.provenance(pc, data)
     assert prov["exact"] and prov["bytes"] == len(data)
     assert prov["tags"] and prov["spans"] >= len(prov["tags"])

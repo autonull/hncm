@@ -9165,6 +9165,144 @@ def _parses_ok(blob: bytes) -> bool:
     return True
 
 
+def run_pointer_adapt(
+    base: str = "concept-pointer-code-a512-s8000",
+    steps: int = 1000,
+    mix: float = 0.75,
+    lr: float = 1e-4,
+    seed: int = 0,
+    out: Path | None = None,
+) -> int:
+    """P2: a 75:25 source-replay fit that attaches the repo pack in ~90 s.
+
+    The base cortex keeps its pack; the fit replays source windows (`mix`)
+    and target windows (`1 - mix`). Acceptance: the target payload bpb
+    falls and the source moves at most +0.03 on a fixed slice.
+    """
+    import time
+
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+
+    import pointer
+
+    base_run = RUNS / base
+    out = out or RUNS / f"pointer-adapt-repo-s{steps}-m{int(mix * 100)}"
+    lex = codec_mod.Lexicon.from_blob((base_run / "lexicon.bin").read_bytes())
+    model = pointer.load_model(base_run / "model.pt")
+    cfg = model.cfg
+    source = code_corpus()
+    target = repo_corpus()
+    src_els = pointer.elements(source.train, lex)
+    tgt_els = pointer.elements(target.train, lex)
+    pc = pointer.PointerCodec(model, lex)
+    src_test = source.test[:100_000]
+    tgt_test = target.test
+    before = {
+        "source_bpb": pointer.roundtrip(pc, src_test)["payload_bpb"],
+        "target_bpb": pointer.roundtrip(pc, tgt_test)["payload_bpb"],
+    }
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.1)
+    losses: list[float] = []
+    t0 = time.perf_counter()
+    for step in range(steps):
+        els = src_els if rng.random() < mix else tgt_els
+        x, y = pointer._windows(els, cfg.seq, cfg.batch, rng)
+        logits, _, _ = model(x.to("cuda"), lex.units)
+        loss = F.cross_entropy(
+            logits.reshape(-1, logits.size(-1)), y.to("cuda").reshape(-1)
+        )
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        losses.append(float(loss.detach()))
+        if step % 500 == 0 or step == steps - 1:
+            print(
+                f"  adapt {step:5d} loss {losses[-1]:.3f} "
+                f"({time.perf_counter() - t0:.0f}s)",
+                flush=True,
+            )
+    out.mkdir(parents=True, exist_ok=True)
+    pointer.save_model(out / "model.pt", model, cfg, losses)
+    (out / "lexicon.bin").write_bytes((base_run / "lexicon.bin").read_bytes())
+    model.eval()
+    pc = pointer.PointerCodec(model, lex)
+    src = pointer.roundtrip(pc, src_test)
+    tgt = pointer.roundtrip(pc, tgt_test)
+    after = {"source_bpb": src["payload_bpb"], "target_bpb": tgt["payload_bpb"]}
+    checks = {
+        "target": after["target_bpb"] < before["target_bpb"],
+        "source": after["source_bpb"] <= before["source_bpb"] + 0.03,
+        "exact": src["exact"] and tgt["exact"],
+    }
+    write_json(
+        out / "metrics.json",
+        {
+            "id": out.name,
+            "base": base,
+            "corpus": "repo",
+            "steps": steps,
+            "mix": mix,
+            "lr": lr,
+            "seed": seed,
+            "source_bpb_before": before["source_bpb"],
+            "source_bpb_after": after["source_bpb"],
+            "target_bpb_before": before["target_bpb"],
+            "target_bpb_after": after["target_bpb"],
+            "checks": checks,
+            "pass": all(checks.values()),
+            "train_loss": sum(losses[-50:]) / max(len(losses[-50:]), 1),
+            "git": git_sha(),
+        },
+    )
+    print(
+        json.dumps(
+            {
+                "run": out.name,
+                "source_bpb": [
+                    round(before["source_bpb"], 4),
+                    round(after["source_bpb"], 4),
+                ],
+                "target_bpb": [
+                    round(before["target_bpb"], 4),
+                    round(after["target_bpb"], 4),
+                ],
+                "checks": checks,
+                "pass": all(checks.values()),
+            },
+            indent=1,
+        )
+    )
+    return 0 if all(checks.values()) else 1
+
+
+def run_pointer_novelty(
+    run_id: str = "concept-pointer-code-a512-s8000",
+    src: Path | None = None,
+    baseline: Path | None = None,
+    device: str = "auto",
+) -> int:
+    """P8: exact payload cost on a file, optionally over an in-domain baseline."""
+    import pointer
+
+    if src is None:
+        raise SystemExit("pointer-novelty: --in is required")
+    dev = _pointer_device(device)
+    model, lex, _ = pointer.load_run(RUNS / run_id, dev)
+    pc = pointer.PointerCodec(model, lex, device=dev, half=dev == "cuda")
+    res = pointer.novelty(
+        pc,
+        src.read_bytes(),
+        baseline.read_bytes() if baseline is not None else None,
+    )
+    print(json.dumps({"run": run_id, "path": str(src), **res}, indent=1))
+    return 0 if res["exact"] else 1
+
+
 def run_pointer_genfit(
     steps: int = 3000,
     lr: float = 1e-4,
@@ -9660,6 +9798,18 @@ def main(argv: list[str] | None = None) -> int:
     pgt.add_argument("--min-emit", type=int, default=32)
     pgt.add_argument("--max-steps", type=int, default=48)
     pgt.add_argument("--device", default="auto")
+    pnv = sub.add_parser("pointer-novelty")
+    pnv.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    pnv.add_argument("--in", dest="input", type=Path, required=True)
+    pnv.add_argument("--baseline", type=Path)
+    pnv.add_argument("--device", default="auto")
+    pad = sub.add_parser("pointer-adapt")
+    pad.add_argument("--base", default="concept-pointer-code-a512-s8000")
+    pad.add_argument("--steps", type=int, default=1000)
+    pad.add_argument("--mix", type=float, default=0.75)
+    pad.add_argument("--lr", type=float, default=1e-4)
+    pad.add_argument("--seed", type=int, default=0)
+    pad.add_argument("--out", type=Path)
     pcd = sub.add_parser("pointer-codec")
     pcds = pcd.add_subparsers(dest="op", required=True)
     pcr = pcds.add_parser("roundtrip")
@@ -10235,6 +10385,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_pointer_repo(a.steps, a.active, a.seed)
     if a.cmd == "pointer-genfit":
         return run_pointer_genfit(a.steps, a.lr, a.out, a.seed)
+    if a.cmd == "pointer-adapt":
+        return run_pointer_adapt(a.base, a.steps, a.mix, a.lr, a.seed, a.out)
+    if a.cmd == "pointer-novelty":
+        return run_pointer_novelty(a.run, a.input, a.baseline, a.device)
     if a.cmd == "pointer-gate":
         return run_pointer_gate(
             a.run, a.prompts, a.set_n, a.min_emit, a.max_steps, a.device

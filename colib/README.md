@@ -237,14 +237,14 @@ harvest order are in `PRODUCTS.md`.
 |---|---|---|---|---|---|
 | P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | **falsified at 20M** | the 5M win reverses at scale; exact products survive |
 | P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
-| P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
+| P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | **shipped CLI**: `pointer-adapt` | 34 s fit: target −0.339 payload bpb (−21%), source −0.006, exact; zero-shot still fails |
 | P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
 | P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | **shipped CLI + gen-fit** | every returned program parses; 16/20 base (3 statement), **20/20 statement** after a 102 s docstring-free fit |
 | P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
-| P8 | **novelty telemetry** | gate abstention + pack charge as an OOD signal | E0 | planned | a runtime "out of my depth" signal |
-| P9 | **benchmark + paper** | the technique, the gates, the negatives | E0–E3 | planned | a new architecture, or a strong negative |
+| P8 | **novelty telemetry** | exact payload cost as an OOD signal; `pointer-novelty` | E0 | **shipped CLI** | 4.11 vs 1.59-1.81 payload bpb (2.3x) on a 50 KB suite; relative cost, not a probability |
+| P9 | **benchmark + paper** | the technique, the gates, the negatives | E0–E3 | planned; the harvest page is `HARVEST.md` | a new architecture, or a strong negative |
 
 Product rules:
 
@@ -552,6 +552,10 @@ LM is not. E0 settled the difference for minutes, not weeks.
   100% attribution, 90 s pack adaptation.
 - `RESULTS-COMPLETE.md` — sound completion: 16/20 base (3
   statements), 20/20 after a 102 s docstring-free fit.
+- `RESULTS-NOVELTY.md` — P8: payload cost 1.59-1.81 in-domain vs
+  4.11 OOD, exact.
+- `RESULTS-ADAPT.md` — P2: 34 s fit, target −21% payload bpb, exact.
+- `HARVEST.md` — every product on one page, and the decision.
 - `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.

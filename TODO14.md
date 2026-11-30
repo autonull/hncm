@@ -10,7 +10,7 @@ at 20M on both code and text; the equal-quality LM claim is dead at
 auditable codec, not a compressor (`cml/reports/CODEC-BASELINES.md`).
 T13 repo 512 copies 0.556 (gate fail); T12b 1,024 buys copy at
 +0.272 bpb (keep 512). The 512 pack is the Pareto point. All planned
-items are closed. P2, P3, and P4 shipped; P5 is not packaged. The
+items are closed. P1-P4, P6, and P8 shipped; P5 is not packaged. The
 north star is now complete under a constrained decoder: one cortex
 codes and completes a valid program (`RESULTS-COMPLETE.md`). The
 generation fit ships (`pointer-genfit`): statement bodies 0/20 ->
@@ -150,7 +150,10 @@ raw bytes -> greedy parse against the installed 512-unit pack
 7. **Remaining work (outside this ledger).**
    - P2: **DONE (2026-11-30).** `pointer-pack ls|rm|diff` edit the
      installed pack as data; a retired pack verifies exact with 0
-     mismatches and the retired ids never enter the parse.
+     mismatches and the retired ids never enter the parse. The fit
+     ships too: `pointer-adapt` (1,000 steps, 34 s) moves repo payload
+     bpb 1.625 -> 1.287 (−21%) with source 1.799 -> 1.793, both exact
+     (`colib/RESULTS-ADAPT.md`).
    - North star: **DONE (2026-11-30), constrained.** `RESULTS-NORTHSTAR.md`:
      one cortex codes (0.6269 copy) and samples (100% tagged) from the
      same weights; 113,697 tags, 0 mismatches; 90 s pack fit.
@@ -171,6 +174,9 @@ raw bytes -> greedy parse against the installed 512-unit pack
    - P1/P5: do not package as compression or speed. The codec is
      11,000x slower than zstd and 14.6% larger than xz; the audit path
      is P3.
+   - P8: **DONE (2026-11-30).** `pointer-novelty` prices a file with
+     the installed pack: 1.59-1.81 payload bpb in-domain vs 4.11 on
+     enwik8 (2.27x), exact (`colib/RESULTS-NOVELTY.md`).
    - P9: **DONE (2026-11-30).** `colib/RESULTS-NEGATIVE.md` indexes
      every falsified claim: scale, compression, zero-shot install,
      generation, and pack size. The ledger is complete.
@@ -187,6 +193,8 @@ uv run cml pointer-codec complete --run concept-pointer-code-a512-s8000 \
   --prompt 'def f(x):'
 uv run cml pointer-genfit --steps 3000
 uv run cml pointer-gate --run concept-pointer-genstrip-a512-s3000
+uv run cml pointer-adapt --steps 1000
+uv run cml pointer-novelty --in tests/test_mcp.py --baseline tests/test_mcp.py
 uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
 uv run cml pointer-topk --run concept-pointer-code-a512-s8000
 uv run cml train --units codec --corpus enwik8_10m --model pointer \

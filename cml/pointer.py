@@ -1065,7 +1065,24 @@ def roundtrip(pc: PointerCodec, data: bytes) -> dict:
         "copy_fraction": covered / max(len(data), 1),
         "decisions": decisions,
         "B_per_decision": len(data) / max(decisions, 1),
+        "payload_bpb": 8 * len(blob) / max(len(data), 1),
     }
+
+
+def novelty(pc: PointerCodec, data: bytes, baseline: bytes | None = None) -> dict:
+    """Exact cost under the installed pack: the runtime out-of-depth signal.
+
+    `payload_bpb` is the codec's own cost on `data`. With a `baseline`
+    slice (in-domain calibration), `ratio` is cost over baseline: >1 is
+    more novel than the calibration. The round-trip stays exact, so a
+    novelty score never trades away the audit.
+    """
+    res = roundtrip(pc, data)
+    if baseline:
+        base = roundtrip(pc, baseline)
+        res["baseline_bpb"] = base["payload_bpb"]
+        res["ratio"] = res["payload_bpb"] / max(base["payload_bpb"], 1e-9)
+    return res
 
 
 def provenance(pc: PointerCodec, data: bytes, limit: int | None = None) -> dict:

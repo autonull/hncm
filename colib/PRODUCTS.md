@@ -78,6 +78,7 @@ install, detach, diff, delete. Adaptation is pack-sized plus a
 **Surface (shipped):**
 
 ```
+cml pointer-adapt    --base <id> --steps 1000 --mix 0.75 --out d
 cml pointer-pack ls   --run <id>                  # every unit, id and bytes
 cml pointer-pack rm   --run <id> --unit 3 --out d # retire units into a run
 cml pointer-pack diff --a <run-a> --b <run-b>     # added / removed / retired
@@ -90,10 +91,11 @@ retired concept. A retired pack round-trips exactly and its
 `copy_fraction` drops only by the bytes those units used to cover.
 
 **Acceptance:** a 75:25 / 1k source-replay fit keeps source within
-0.03 bpb of 1.586 while the new pack beats 1.997 on the target; both
-exact. Measured: code 1.589, repo 1.887, ~1.5 min. LoRA r8 at the same
-~90 s reaches repo 2.264 and code 1.573: it does not adapt the target.
-One seed; LoRA untuned.
+0.03 bpb while the target improves; both exact. Measured with
+`pointer-adapt` (payload bpb): repo **1.625 -> 1.287 (−0.339, −21%)**,
+code 1.799 -> 1.793 (−0.006), 34 s fit, both exact. Under the charged
+accounting of G5 the same recipe moves repo 1.997 -> 1.887 and code
+1.586 -> 1.589. One seed; LoRA untuned.
 
 **Claim:** knowledge as data: inspectable, editable, exactly deletable.
 
@@ -190,19 +192,21 @@ holdout; round-trip exact; holes compose on unseen fills.
 
 ## P8 — Novelty telemetry
 
-**Status:** planned. **Gate:** E0.
+**Status:** shipped CLI (2026-11-30). **Gate:** E0 (calibration only).
 
-**What it is:** gate abstention rate plus pack charge as a runtime
-"out of my depth" signal. A drift and abstention signal, not a
-classifier.
+**What it is:** the exact codec's own payload cost as a runtime
+"out of my depth" signal. No classifier, no new training, no second
+model.
 
-**Surface:** `cml colib generate` returns `escape_rate`,
-`pack_charge`, `coverage`.
+**Surface (shipped):** `cml pointer-novelty --run ... --in ...
+[--baseline ...]` and `pointer.novelty`.
 
-**Acceptance:** the signal separates in-domain from out-of-domain
-prompts on a fixed suite; calibration is reported, not assumed.
+**Acceptance:** on 50 KB slices the payload cost is **1.59-1.81 bpb**
+in-domain and **4.11** on enwik8 (**2.27x**); every slice round-trips
+exact. One seed, one pack. Calibration is reported, not assumed.
 
-**Claim:** MDL accounting turned into epistemics.
+**Claim:** MDL accounting turned into epistemics; a relative cost, not
+a probability. `RESULTS-NOVELTY.md`.
 
 ## P9 — Benchmark and paper
 
@@ -222,8 +226,8 @@ products. Both are publishable.
 
 | phase | ships | gate |
 |---|---|---|
-| now | P1 codec, P6 repo memory | shipped |
-| E0 | P3 provenance, P5 fast decoder, P8 telemetry, P2 alpha | G0–G3 |
+| now | P1 codec, P2 adapter, P3 provenance, P4 completion, P6 memory, P8 novelty | shipped |
+| E0 | P5 fast decoder | G0–G3 |
 | E1 | P4 constrained generation, P7 arity-n codec | G4 |
 | E2 | P2 pack adapter, P6 pack ops | G5 |
 | E3 | P9 benchmark and paper | E3 + second seed |
