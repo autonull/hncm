@@ -10,8 +10,9 @@ at 20M on both code and text; the equal-quality LM claim is dead at
 auditable codec, not a compressor (`cml/reports/CODEC-BASELINES.md`).
 T13 repo 512 copies 0.556 (gate fail); T12b 1,024 buys copy at
 +0.272 bpb (keep 512). The 512 pack is the Pareto point. All planned
-items are closed; the remaining work is P2/P3/P5 packaging and the
-negative write-up (§4.7).
+items are closed. P3 provenance shipped; P5 is not packaged. The
+remaining work is P2 packaging, the negative write-up, and the audit
+product sheet (§4.7).
 
 ## 0. Fresh context
 
