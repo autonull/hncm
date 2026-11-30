@@ -311,3 +311,21 @@ def test_mcp_pointer_provenance(tmp_path: Path) -> None:
     assert row["exact"] is True and row["bytes"] == len(data)
     assert row["tags"] and len(row["tags"]) <= 3
     assert all(t[2].startswith("copy@") or t[2] == "~neural" for t in row["tags"])
+    out = mcp_server.handle(
+        index,
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "pointer_complete",
+                "arguments": {"run": "tiny-run", "prompt": "def f(x):"},
+            },
+        },
+        runs=runs,
+    )
+    row = json.loads(out["result"]["content"][0]["text"])
+    assert row["run"] == "tiny-run" and isinstance(row["ok"], bool)
+    assert all(t[2].startswith("copy@") or t[2] == "~neural" for t in row["tags"])
+    if row["ok"]:
+        __import__("ast").parse(row["text"])

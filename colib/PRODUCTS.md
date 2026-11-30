@@ -128,7 +128,8 @@ extendable, and prices the minimal structural closer with the same
 cortex. Every returned program re-parses; otherwise the decode refuses.
 
 **Surface (shipped):** `cml pointer-codec complete --prompt ... --run
-...`, `cml pointer-genfit`, and `pointer.complete`.
+...`, `cml pointer-genfit`, `pointer.complete`, and the MCP
+`pointer_complete` tool.
 
 **Acceptance:** every returned program parses. Measured on 20 held-out
 headers: **16/20** valid programs of 32+ B with the shipped decoder

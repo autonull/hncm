@@ -5,8 +5,9 @@ Resources: every file as `repo://<path>` (latest) or `repo://<path>@<n>`.
 With `--pack`, also serves Template Packs as `template://<name>`
 (pinned version `template://<name>@<sha256>`) plus `pack_search` and
 `concept_roundtrip` (exact encode/decode of one indexed file).
-With `--run`, also serves the installed pointer pack: `pointer_roundtrip`
-and `pointer_provenance` (byte tags).
+With `--run`, also serves the installed pointer pack: `pointer_roundtrip`,
+`pointer_provenance` (byte tags), and `pointer_complete` (best valid
+program or refusal).
 Every read decodes the exact chain and checks its SHA; search is exact text.
 Run: `uv run cml mcp --index <repo-index>`.
 """
@@ -147,6 +148,25 @@ POINTER_TOOLS = [
                 "limit": {"type": "integer", "default": 200},
             },
             "required": ["run", "path"],
+        },
+    },
+    {
+        "name": "pointer_complete",
+        "description": (
+            "Return the best valid program for a prompt with the installed "
+            "pointer pack, or refuse; every byte tagged `copy@offset` or "
+            "`~neural`."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string"},
+                "prompt": {"type": "string"},
+                "min_emit": {"type": "integer", "default": 32},
+                "max_steps": {"type": "integer", "default": 48},
+                "penalty": {"type": "number", "default": 0.5},
+            },
+            "required": ["run", "prompt"],
         },
     },
 ]
@@ -452,6 +472,37 @@ def call(
                     "decisions_per_byte": row["decisions"] / max(len(data), 1),
                     "B_per_decision": len(data) / max(row["decisions"], 1),
                     "exact": True,
+                },
+                indent=1,
+            )
+        )
+    if name == "pointer_complete":
+        if runs is None:
+            return _text("pointer_complete: no pointer runs loaded", True)
+        import pointer
+
+        run = str(args.get("run", ""))
+        try:
+            model, lex, _ = runs.load(run)
+        except KeyError as exc:
+            return _text(f"pointer_complete: {type(exc).__name__}: {exc}", True)
+        pc = pointer.PointerCodec(model, lex, half=True)
+        res = pointer.complete(
+            pc,
+            str(args.get("prompt", "")).encode(),
+            min_emit=max(1, int(args.get("min_emit", 32))),
+            max_steps=max(1, int(args.get("max_steps", 48))),
+            penalty=float(args.get("penalty", 0.5)),
+        )
+        return _text(
+            json.dumps(
+                {
+                    "run": run,
+                    "ok": res["ok"],
+                    "emitted": res["emitted"],
+                    "steps": res["steps"],
+                    "tags": [[a, b, t] for a, b, t in res["tags"]],
+                    "text": res["program"].decode("utf-8", "replace"),
                 },
                 indent=1,
             )

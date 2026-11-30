@@ -132,6 +132,7 @@ the lever that works.
   byte tagged.
 - `cml pointer-codec complete`: the CLI surface (`--penalty` included).
 - `cml pointer-genfit`: the 102 s statement-body fit.
+- MCP `pointer_complete`: the same decode for the agent surface.
 - `test_pointer_extendable_prefixes`, `test_pointer_closers`,
   `test_strip_docstrings`, and the soundness test, which checks tags.
 
