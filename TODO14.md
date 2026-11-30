@@ -14,7 +14,7 @@ items are closed. P2, P3, and P4 shipped; P5 is not packaged. The
 north star is now complete under a constrained decoder: one cortex
 codes and completes a valid program (`RESULTS-COMPLETE.md`). The
 generation fit ships (`pointer-genfit`): statement bodies 0/20 ->
-19/20. The remaining work is P9's paper and semantic correctness, not
+20/20. The remaining work is P9's paper and semantic correctness, not
 a decoder fix. See §7.
 
 ## 0. Fresh context
@@ -156,10 +156,10 @@ raw bytes -> greedy parse against the installed 512-unit pack
      same weights; 113,697 tags, 0 mismatches; 90 s pack fit.
      `pointer-codec verify` is the one-command gate.
    - P4: **DONE (2026-11-30).** `pointer.complete` prices the model's
-     own structural closer in a beam; every returned program parses.
-     Base: **17/20** valid 32+ B on two model seeds, 0-1/20 statement.
+     own structural closer in a beam and penalises recent repeats; every
+     returned program parses. Base: **16/20** valid, 3/20 statement.
      `pointer-genfit` (3,000 steps, 102 s, docstring-free train) moves
-     statement bodies to **19/20** with 0 tag mismatches and exact
+     statement bodies to **20/20** with 0 tag mismatches and exact
      round-trip. Reports: `colib/RESULTS-COMPLETE.md`.
    - P3: **DONE (2026-11-30).** `pointer-codec trace` and the MCP
      `pointer_provenance` tag every span `copy@pack-offset` or
@@ -182,6 +182,7 @@ uv run cml pointer-codec roundtrip --run concept-pointer-code-a512-s8000 \
   --min-copy 0.617 --max-bpd 1.734
 uv run cml pointer-codec complete --run concept-pointer-code-a512-s8000 \
   --prompt 'def f(x):'
+uv run cml pointer-genfit --steps 3000
 uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
 uv run cml pointer-topk --run concept-pointer-code-a512-s8000
 uv run cml train --units codec --corpus enwik8_10m --model pointer \
@@ -241,7 +242,7 @@ PY
 | T13 repo 512 (DONE, FAIL) | >=0.60 copy at <=2.0 on the repo holdout | high | complete policy stays; 1,024 is the lever |
 | T12b 1,024 (DONE, FAIL) | copy >0.620 at <=1.7334 | high | keep 512; more copy costs 0.272 bpb |
 | north star memory half (DONE) | one cortex codes; 100% bytes attributed; 90 s pack fit | high | proven; `colib/RESULTS-NORTHSTAR.md` |
-| north star generative half (DONE, PASS) | complete program of 32+ B with a statement | high | base 17/20, 0-1/20 statement; gen-fit 19/20 statement; free-running fails; `colib/RESULTS-COMPLETE.md` |
+| north star generative half (DONE, PASS) | complete program of 32+ B with a statement | high | base 16/20, 3/20 statement; gen-fit 20/20 statement; free-running fails; `colib/RESULTS-COMPLETE.md` |
 | quality parity | bpb parity at scale | — | **falsified** at 20M (code, text) |
 
 - **Minimum success**: an exact pointer codec that matches the complete

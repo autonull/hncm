@@ -47,7 +47,7 @@ A head-only fit recovers to 2.407; still worse. Report:
 
 Free sampling parses 2/32. `pointer.complete` returns a valid program
 for 17/20 held-out headers, 0-1/20 with a statement; `pointer-genfit`
-(3,000 steps, 102 s) reaches 19/20 statement bodies.
+(3,000 steps, 102 s) reaches 20/20 statement bodies.
 Reports: `RESULTS-COMPLETE.md`, `RESULTS-GATES.md`.
 
 **Conclusion:** the cortex is a teacher-forced codec, not a valid-code

@@ -9140,6 +9140,7 @@ def run_pointer_codec(
     min_emit: int = 32,
     max_steps: int = 48,
     width: int = 6,
+    penalty: float = 0.5,
 ) -> int:
     """Encode, decode, trace, generate, complete, verify, or gate-check a pack."""
     import pointer
@@ -9183,6 +9184,7 @@ def run_pointer_codec(
             max_steps=max_steps,
             min_emit=min_emit,
             width=width,
+            penalty=penalty,
         )
         copied = sum(b - a for a, b, t in res["tags"] if t.startswith("copy@"))
         print(
@@ -9556,6 +9558,7 @@ def main(argv: list[str] | None = None) -> int:
     cpl.add_argument("--max-steps", type=int, default=48)
     cpl.add_argument("--top-k", type=int, default=8)
     cpl.add_argument("--width", type=int, default=6)
+    cpl.add_argument("--penalty", type=float, default=0.5)
     cpl.add_argument("--temperature", type=float, default=1.0)
     cpl.add_argument("--device", default="auto")
     ver = pcds.add_parser("verify")
@@ -10131,6 +10134,7 @@ def main(argv: list[str] | None = None) -> int:
                 min_emit=a.min_emit,
                 max_steps=a.max_steps,
                 width=a.width,
+                penalty=a.penalty,
             )
         if a.op == "verify":
             return run_pointer_codec(a.op, a.run, a.input, device=a.device)

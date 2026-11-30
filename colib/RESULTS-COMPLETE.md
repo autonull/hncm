@@ -3,10 +3,10 @@
 Status: 2026-11-30. The first probe refused because the oracle was
 over-strict and the prompt was silently trimmed to empty. Both defects
 are fixed: `pointer.complete` is a sound beam that prices the model's
-own structural closer. Every returned program parses, for 17-18 of 20
-held-out headers on two model seeds. The MAP body is a docstring. A
+own structural closer and breaks repeat loops. Every returned program
+parses. The shipped cortex's MAP body for a header is a docstring; a
 **102 s docstring-free fit** moves statement bodies from 0/20 to
-**19/20**.
+**20/20**.
 
 ## What was broken
 
@@ -41,37 +41,46 @@ parses, mostly the prompt itself.
   returns the best complete program, or an explicit refusal. Programs
   are ranked by log-probability per emitted byte, so the raw sum cannot
   favour the shortest docstring.
+- **A repeat penalty.** Each unit already emitted in the last 64 steps
+  costs `penalty` nats (default 0.5). This breaks the `directional_...`
+  machine-gun loop that cost the base model one prompt.
 - **Tags stay exact.** Contiguous `copy@offset` / `~neural` over the
   whole program; the closer competes on model log-probability and a
   program only ships when every byte of it re-parses.
 
 ## Measurement
 
-Pre-registered gate: a complete program of at least 32 B. 20 held-out
+Pre-registered gate: a complete program of at least 32 B. Held-out
 `def` headers from the frozen code holdout; one 3080.
 
-| probe | seed | set | valid 32+ B | statement |
-|---|---:|---:|---:|---:|
-| old oracle, one candidate | 0 | 0 | 0-1 | — |
-| new oracle + beam, base | 0 | 0 | **17** | **0** |
-| new oracle + beam, base | 0 | 1 | **18** | **1** |
-| new oracle + beam, base | 1 | 0 | **17** | **1** |
-| new oracle + beam, gen-fit | 0 | 0 | **19** | **19** |
-| new oracle + beam, gen-fit | 0 | 1 | **10** | **10** |
+| probe | penalty | seed | set | prompts | valid 32+ B | statement |
+|---|---:|---:|---:|---:|---:|---:|
+| old oracle, one candidate | — | — | 0 | 20 | 0-1 | — |
+| shipped cortex | 0.5 | 0 | 0 | 20 | **16** | **3** |
+| gen-fit | 0.5 | 0 | 0 | 20 | **20** | **20** |
+| gen-fit | 0.5 | 0 | 1 | 10 | **10** | **10** |
+| gen-fit | 0.5 | 1 | 0 | 10 | **10** | **10** |
 
-- Every returned program parses: 17/17, 18/18, 17/17, 19/19, 10/10.
-- Tags contiguous; **0** copy-tag mismatches in all five runs.
+- Before the length-normalised, penalised decoder the base was 17/20
+  valid at 0/20 statements; the raw sum preferred the shortest
+  docstring. That row is history, not the shipped decoder.
+- Every returned program parses: 16/16, 20/20, 10/10, 10/10.
+- Tags contiguous; **0** copy-tag mismatches in every run.
 - Every program round-trips exactly through the same codec.
-- The one set-0 refusal is a repetition loop (`directional_...`);
-  max_steps 48 ends it. Set 1 is the first 10 prompts (20 exceed the
-  5 min cap).
+- Set 1 is the first 10 prompts; the fit seed 1 run is the first 10
+  prompts of set 0. Both keep the 5 min cap.
+- The penalty trades one valid docstring for three statements on the
+  base cortex; the fit reaches 20/20 either way.
 
-The base model's set-0 completions are one-line docstrings:
+The shipped base at penalty 0 wrote one-line docstrings:
 
 ```
 def f(...):
     """Returns the name of the graph `G`"""
 ```
+
+At penalty 0.5 its three statements are still docstring-heavy nonsense
+(`return embedding`, `return graphs.intersection(...)`), but valid.
 
 ## The generation fit
 
@@ -85,14 +94,14 @@ docstrings removed by `ast.unparse`:
 | steps | 3,000, batch 32, seq 256, lr 1e-4, seed 0 |
 | wall time | **102 s** |
 | train loss | 1.30 -> **0.79** mean (last 50 batches) |
-| eval | ~11 s per program |
+| eval | ~10 s per program |
 
-Examples from the fit (set 0, base prompt is the header only):
+Examples from the fit (set 0, the prompt is the header only):
 
 ```
-return single_source_dijkstra((G))
-return embedding.difference(embedding, tuple(e))
-return all_simple_paths(G, source)
+H = nx.relabel_nodes(G)
+return single_source_dijkstra(G)
+return embedding.get('version_info')
 ```
 
 The fit still codes: 50,000 held-out bytes round-trip **exact** at
@@ -104,14 +113,14 @@ not correct code.
 
 ## The honest state
 
-The architecture now generates a valid, exact, attributable program for
-17-18/20 prompts with the shipped cortex, and a statement-bearing
-program for 19/20 after a 102 s data fit (10/10 on a second set).
-Definition of done #3 — generation of valid code with byte-level
-provenance — holds under a constrained decoder. Free-running still diverges from a real parse in
-~2 elements (top-1 next-element accuracy 0.484), and the equal-quality
-claim stays falsified at 20M. The decoder is complete; a small fit
-moves the body distribution; semantic correctness remains the ceiling.
+The architecture generates a valid, exact, attributable program for
+16/20 prompts with the shipped cortex (3/20 with a statement) and for
+**20/20** after a 102 s data fit. Definition of done #3 — generation of
+valid code with byte-level provenance — holds under a constrained
+decoder. Free-running still diverges from a real parse in ~2 elements
+(top-1 next-element accuracy 0.484), and the equal-quality claim stays
+falsified at 20M. The decoder is complete; a small fit moves the body
+distribution; semantic correctness remains the ceiling.
 
 Scheduled sampling (2k steps) moved free-running agreement 1.5 -> 3.0
 elements and raised teacher-forced loss to 2.5. Docstring removal is
@@ -121,7 +130,7 @@ the lever that works.
 
 - `pointer.complete`: best valid program or an explicit refusal; every
   byte tagged.
-- `cml pointer-codec complete`: the CLI surface.
+- `cml pointer-codec complete`: the CLI surface (`--penalty` included).
 - `cml pointer-genfit`: the 102 s statement-body fit.
 - `test_pointer_extendable_prefixes`, `test_pointer_closers`,
   `test_strip_docstrings`, and the soundness test, which checks tags.

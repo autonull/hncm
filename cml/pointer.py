@@ -1307,6 +1307,7 @@ def complete(
     max_steps: int = 48,
     min_emit: int = 32,
     width: int = 6,
+    penalty: float = 0.5,
 ) -> dict:
     """Constrained decode: the best complete program, or a refusal.
 
@@ -1315,8 +1316,10 @@ def complete(
     brackets); the closer is emitted only if the whole program parses.
     Every returned program re-parses, so the result is sound. Programs
     are ranked by model log-probability per emitted byte, not by the raw
-    sum: a raw sum always prefers the shortest docstring. The best
-    program is returned; a refusal is explicit. Every byte is tagged.
+    sum: a raw sum always prefers the shortest docstring. A repeat
+    penalty (`penalty` per recent unit) breaks the machine-gun loops of
+    a small cortex. The best program is returned; a refusal is explicit.
+    Every byte is tagged.
     """
     prompt = prompt or b""
     lines = prompt.split(b"\n")
@@ -1333,13 +1336,13 @@ def complete(
         if pos == pc.seq:
             cache = _cache(pc.model, pc.device)
             pos, h = 0, None
-    beams = [(0.0, cache, h, pos, bytearray(prompt))]
+    beams = [(0.0, cache, h, pos, bytearray(prompt), ())]
     best: tuple[float, bytes] | None = None
     steps = 0
     while beams and steps < max_steps:
         steps += 1
         nxt = []
-        for score, cache, h, pos, out in beams:
+        for score, cache, h, pos, out, recent in beams:
             done = _close(pc, cache, h, pos, out, _closers(bytes(out)), score)
             if done is not None and len(done[1]) - len(prompt) >= min_emit:
                 rank = _rank(done[0], len(done[1]) - len(prompt))
@@ -1372,7 +1375,11 @@ def complete(
                     continue
                 if not _extendable(bytes(out2)):
                     continue
-                child = score + float(np.log(max(p[sym], 1e-12)))
+                child = (
+                    score
+                    + float(np.log(max(p[sym], 1e-12)))
+                    - penalty * recent.count(sym)
+                )
                 if _parses(bytes(out2)) and len(out2) - len(prompt) >= min_emit:
                     rank = _rank(child, len(out2) - len(prompt))
                     if best is None or rank > best[0]:
@@ -1380,7 +1387,7 @@ def complete(
                     continue
                 cache2 = [KV(kv.k.clone(), kv.v.clone()) for kv in cache]
                 h2 = pc._feed(cache2, elem, pos)
-                nxt.append((child, cache2, h2, pos + 1, out2))
+                nxt.append((child, cache2, h2, pos + 1, out2, (recent + (sym,))[-64:]))
         if not nxt:
             break
         nxt.sort(key=lambda row: -_rank(row[0], len(row[4]) - len(prompt)))
