@@ -9,7 +9,9 @@ at 20M on both code and text; the equal-quality LM claim is dead at
 7-10 MB of training data. The exact 512 codec survives as a
 compression/provenance product (`colib/RESULTS-CODE-20M.md`).
 T13 repo 512 copies 0.556 (gate fail); T12b 1,024 buys copy at
-+0.272 bpb (keep 512). The 512 pack is the Pareto point.
++0.272 bpb (keep 512). The 512 pack is the Pareto point. All planned
+items are closed; the remaining work is P2/P3/P5 packaging and the
+negative write-up (§4.7).
 
 ## 0. Fresh context
 
@@ -134,12 +136,20 @@ raw bytes -> greedy parse against the installed 512-unit pack
      does not buy a cheaper codec. A larger pack needs a larger
      pointer, which is a different arm. Report:
      `reports/POINTER-PACK1024.md`.
-5. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
-   coverage at 100% precision and 1.56x.  It cuts checks; it does not
-   move the copy fraction.  Run only after T13.
+5. **T7 — copy gate. CLOSED (2026-11-30), superseded.**
+   The `COPY-LM-JOINT` gate (0.386 coverage at 100% precision and
+   1.56x) cuts verification checks, but it copies less than the 512
+   pointer (0.620) and does not move the product. Do not run it.
 6. **Closed — do not rerun.**  T9a/T9b (event fill pointer; negative),
    T5 (MCP/patch/resume), RD1b (cross-project install; +0.091 miss),
    T8/T10 (arity-n and policy record), T3 (compression; retired).
+7. **Remaining work (outside this ledger).**
+   - P2: package the pack adapter (the 75:25 / 1k fit is proven).
+   - P3: expose the provenance tags as an API.
+   - P5: package the span-advancing decoder.
+   - P9: write the negative (E0 at 20M, T13, T12b) and the exact
+     codec's product sheet.
+   - Not planned: E1 holes, E2 librarian, 2,048 packs, DPO.
 
 ## 5. Commands
 
