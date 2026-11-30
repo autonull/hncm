@@ -133,12 +133,12 @@ cortex. Every returned program re-parses; otherwise the decode refuses.
 **Acceptance:** every returned program parses. Measured on 20 held-out
 headers: **17/20** valid programs of 32+ B on both model seeds (18/20
 on a second prompt set), **0-1/20** with a statement, 0 tag
-mismatches, exact round-trip. `pointer-genfit` (3,000 steps, 107 s,
-docstring-free train) moves statement bodies to **20/20**. The earlier
+mismatches, exact round-trip. `pointer-genfit` (3,000 steps, 102 s,
+docstring-free train) moves statement bodies to **19/20**. The earlier
 0-1/20 was an over-strict oracle that trimmed the prompt.
 
 **Claim:** sound, complete-by-construction generation with exact
-provenance; statement-bearing bodies after a 107 s docstring-free fit.
+provenance; statement-bearing bodies after a 102 s docstring-free fit.
 Semantic correctness is the model's ceiling, not the decoder's.
 
 ## P5 — Fast decoder

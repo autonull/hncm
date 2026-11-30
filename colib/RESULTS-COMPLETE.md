@@ -5,8 +5,8 @@ over-strict and the prompt was silently trimmed to empty. Both defects
 are fixed: `pointer.complete` is a sound beam that prices the model's
 own structural closer. Every returned program parses, for 17-18 of 20
 held-out headers on two model seeds. The MAP body is a docstring. A
-**107 s docstring-free fit** moves statement bodies from 0/20 to
-**20/20**.
+**102 s docstring-free fit** moves statement bodies from 0/20 to
+**19/20**.
 
 ## What was broken
 
@@ -56,14 +56,15 @@ Pre-registered gate: a complete program of at least 32 B. 20 held-out
 | new oracle + beam, base | 0 | 0 | **17** | **0** |
 | new oracle + beam, base | 0 | 1 | **18** | **1** |
 | new oracle + beam, base | 1 | 0 | **17** | **1** |
-| new oracle + beam, gen-fit | 0 | 0 | **20** | **20** |
+| new oracle + beam, gen-fit | 0 | 0 | **19** | **19** |
 | new oracle + beam, gen-fit | 0 | 1 | **10** | **10** |
 
-- Every returned program parses: 17/17, 18/18, 17/17, 20/20, 10/10.
+- Every returned program parses: 17/17, 18/18, 17/17, 19/19, 10/10.
 - Tags contiguous; **0** copy-tag mismatches in all five runs.
 - Every program round-trips exactly through the same codec.
-- Set 1 for the fit is the first 10 prompts (the run exceeds 5 min at
-  20 prompts because statement programs are longer).
+- The one set-0 refusal is a repetition loop (`directional_...`);
+  max_steps 48 ends it. Set 1 is the first 10 prompts (20 exceed the
+  5 min cap).
 
 The base model's set-0 completions are one-line docstrings:
 
@@ -82,8 +83,8 @@ docstrings removed by `ast.unparse`:
 |---|---|
 | train | 4.48 MB docstring-free code, 2.72M elements |
 | steps | 3,000, batch 32, seq 256, lr 1e-4, seed 0 |
-| wall time | **107 s** |
-| train loss | 1.30 -> **0.716** (last batch) |
+| wall time | **102 s** |
+| train loss | 1.30 -> **0.79** mean (last 50 batches) |
 | eval | ~11 s per program |
 
 Examples from the fit (set 0, base prompt is the header only):
@@ -97,16 +98,17 @@ return all_simple_paths(G, source)
 The fit still codes: 50,000 held-out bytes round-trip **exact** at
 0.583 copy with the same pack. The docstring mode was **data**, not the
 architecture: remove docs from the training text and the same cortex,
-pack, and decoder write statement bodies. Semantic correctness is untested and the names often
-repeat; this is statement-bearing code, not correct code.
+pack, and decoder write statement bodies. Semantic correctness is
+untested and the names often repeat; this is statement-bearing code,
+not correct code.
 
 ## The honest state
 
 The architecture now generates a valid, exact, attributable program for
 17-18/20 prompts with the shipped cortex, and a statement-bearing
-program for 20/20 after a 107 s data fit. Definition of done #3 —
-generation of valid code with byte-level provenance — holds under a
-constrained decoder. Free-running still diverges from a real parse in
+program for 19/20 after a 102 s data fit (10/10 on a second set).
+Definition of done #3 — generation of valid code with byte-level
+provenance — holds under a constrained decoder. Free-running still diverges from a real parse in
 ~2 elements (top-1 next-element accuracy 0.484), and the equal-quality
 claim stays falsified at 20M. The decoder is complete; a small fit
 moves the body distribution; semantic correctness remains the ceiling.
@@ -120,7 +122,7 @@ the lever that works.
 - `pointer.complete`: best valid program or an explicit refusal; every
   byte tagged.
 - `cml pointer-codec complete`: the CLI surface.
-- `cml pointer-genfit`: the 107 s statement-body fit.
+- `cml pointer-genfit`: the 102 s statement-body fit.
 - `test_pointer_extendable_prefixes`, `test_pointer_closers`,
   `test_strip_docstrings`, and the soundness test, which checks tags.
 
