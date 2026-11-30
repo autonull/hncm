@@ -1313,7 +1313,6 @@ def complete(
     pc: PointerCodec,
     prompt: bytes | None = None,
     nbytes: int = 256,
-    seed: int = 0,
     temperature: float = 1.0,
     top_k: int = 8,
     max_steps: int = 48,
