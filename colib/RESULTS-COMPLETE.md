@@ -136,7 +136,8 @@ valid code with byte-level provenance — holds under a constrained
 decoder. Free-running still diverges from a real parse in ~2 elements
 (top-1 next-element accuracy 0.484), and the equal-quality claim stays
 falsified at 20M. The decoder is complete; a small fit moves the body
-distribution; semantic correctness remains the ceiling.
+distribution at +0.43 codec bpb; semantic correctness remains the
+ceiling.
 
 Scheduled sampling (2k steps) moved free-running agreement 1.5 -> 3.0
 elements and raised teacher-forced loss to 2.5. Docstring removal is

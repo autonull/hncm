@@ -9226,6 +9226,9 @@ def run_pointer_genfit(
     out.mkdir(parents=True, exist_ok=True)
     pointer.save_model(out / "model.pt", model, cfg, losses)
     (out / "lexicon.bin").write_bytes((base / "lexicon.bin").read_bytes())
+    model.eval()
+    pc = pointer.PointerCodec(model, lex)
+    rt = pointer.roundtrip(pc, corpus.test[:50_000])
     write_json(
         out / "metrics.json",
         {
@@ -9237,6 +9240,9 @@ def run_pointer_genfit(
             "seed": seed,
             "train_bytes": len(text),
             "train_loss": sum(losses[-50:]) / max(len(losses[-50:]), 1),
+            "codec_exact": rt["exact"],
+            "codec_bpb": 8 * rt["frame"] / max(rt["bytes"], 1),
+            "pack_coverage": rt["copy_fraction"],
             "git": git_sha(),
         },
     )

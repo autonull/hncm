@@ -141,7 +141,8 @@ fit seed). The earlier
 
 **Claim:** sound, complete-by-construction generation with exact
 provenance; statement-bearing bodies after a 102 s docstring-free fit.
-Semantic correctness is the model's ceiling, not the decoder's.
+The fit pays +0.43 bpb on a 50 KB code slice (2.24 vs 1.81). Semantic
+correctness is the model's ceiling, not the decoder's.
 
 ## P5 — Fast decoder
 
