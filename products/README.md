@@ -24,7 +24,8 @@ their READMEs come from the local artifacts named in `colib/*.md`.
 
 The research line's shipped surfaces. They need a local run
 (`runs/` is gitignored); the recipes are in `TODO14.md` §5. The full
-ledger is `colib/PRODUCTS.md`; the analysis is `colib/HARVEST.md`.
+ledger is [`PRODUCTS.md`](PRODUCTS.md); the analysis is
+[`HARVEST.md`](HARVEST.md).
 
 | product | directory | one line |
 |---|---|---|

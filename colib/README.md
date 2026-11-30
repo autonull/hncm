@@ -230,8 +230,8 @@ the contract, the experiment log, and the gates.
 ## 6. Product harvest
 
 Every phase must ship a usable artifact. A research result alone is not
-a deliverable. Detailed product sheets, acceptance tests, and the
-harvest order are in `PRODUCTS.md`.
+a deliverable. Product sheets are in `../products/`; acceptance
+tests, gates, and the harvest order are in `../products/PRODUCTS.md`.
 
 | # | product | what ships | unlocked by | status | honest claim |
 |---|---|---|---|---|---|
@@ -244,7 +244,7 @@ harvest order are in `PRODUCTS.md`.
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
 | P8 | **novelty telemetry** | exact payload cost as an OOD signal; `pointer-novelty` | E0 | **shipped CLI** | 4.11 vs 1.59-1.81 payload bpb (2.3x) on a 50 KB suite; relative cost, not a probability |
-| P9 | **benchmark + paper** | the technique, the gates, the negatives | E0–E3 | planned; the harvest page is `HARVEST.md` | a new architecture, or a strong negative |
+| P9 | **benchmark + paper** | the technique, the gates, the negatives | E0–E3 | planned; the harvest page is `../products/HARVEST.md` | a new architecture, or a strong negative |
 
 Product rules:
 
@@ -555,7 +555,7 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `RESULTS-NOVELTY.md` — P8: payload cost 1.59-1.81 in-domain vs
   4.11 OOD, exact.
 - `RESULTS-ADAPT.md` — P2: 34 s fit, target −21% payload bpb, exact.
-- `HARVEST.md` — every product on one page, and the decision.
+- `../products/HARVEST.md` — every product on one page, and the decision.
 - `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.

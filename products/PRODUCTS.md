@@ -1,6 +1,6 @@
 # CoLib product harvest
 
-Status: 2026-11-29. Product catalog. `README.md` is the goal and the
+Status: 2026-11-30. Product catalog. `colib/README.md` is the goal and the
 technique; this file states what ships, when, and what claim it earns.
 
 ## Rules
@@ -39,7 +39,7 @@ cml colib decode   --run <id> --in frame --out file
 3. Exact encode/decode round-trip from the same model.
 4. Pack install changes behavior with a ~1.5-minute source-replay
    fit: code 1.589 (base 1.586), repo 1.887 (base 1.997). Zero-shot
-   swap is falsified (`RESULTS-GATES.md`).
+   swap is falsified (`colib/RESULTS-GATES.md`).
 5. E0 gates G0–G3c pass; E1 G4 and E2 G5 pass for the full claim.
 6. A second seed and a fixed holdout.
 
@@ -206,7 +206,7 @@ in-domain and **4.11** on enwik8 (**2.27x**); every slice round-trips
 exact. One seed, one pack. Calibration is reported, not assumed.
 
 **Claim:** MDL accounting turned into epistemics; a relative cost, not
-a probability. `RESULTS-NOVELTY.md`.
+a probability. `colib/RESULTS-NOVELTY.md`.
 
 The product sheets are mirrored in `products/` (one directory per
 surface). This file stays the ledger of gates and claims.
@@ -242,7 +242,7 @@ products. Both are publishable.
 3. Run the acceptance test on a fixed holdout.
 4. Write the report with the gate, seed, and artifact paths.
 5. Ship the CLI/MCP surface and a one-page README.
-6. Update the product table in `README.md`.
+6. Update the product table in `colib/README.md`.
 
 ## Claims we will not make
 

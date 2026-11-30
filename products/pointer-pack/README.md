@@ -28,4 +28,4 @@ inspectable and versionable.
   the frame cost.
 - Zero-shot install: fit first (`pointer-adapt`).
 
-Evidence: `colib/RESULTS-NORTHSTAR.md`, `colib/PRODUCTS.md` (P6).
+Evidence: `colib/RESULTS-NORTHSTAR.md`, `../PRODUCTS.md` (P6).

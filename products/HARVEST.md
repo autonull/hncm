@@ -11,7 +11,7 @@ codes, adapts, completes, and prices novelty, and every byte is
 accounted for.**
 
 The quality claim (equal bpb to a byte transformer) is dead at 20M and
-7-10 MB of data (`RESULTS-NEGATIVE.md`). The memory line is real.
+7-10 MB of data (`colib/RESULTS-NEGATIVE.md`). The memory line is real.
 
 ## The products
 
