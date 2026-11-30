@@ -20,7 +20,7 @@ The quality claim (equal bpb to a byte transformer) is dead at 20M and
 | P1 | exact codec | `pointer-codec encode/decode/verify` | 0.620 copy, 1.7334 B/decision, exact 756,752 B | 5.2M model, 5.9 KB pack | exact span emission, not compression (14.6% > xz, 11,000x slower) |
 | P2 | pack adapter | `pointer-adapt` | repo 1.625 -> **1.287** payload bpb (−21%), source −0.006, exact | 34 s, 1k steps | a new domain is a fit, not a model run; zero-shot still fails |
 | P3 | provenance | `pointer-codec trace`, MCP `pointer_provenance` | 436,560 tags, 0 mismatches | same encode pass | every byte `copy@offset` or `~neural` |
-| P4 | completion | `pointer-codec complete`, `pointer-genfit`, `pointer-gate`, MCP `pointer_complete` | base 16/20 valid (3 statement); fit **20/20 statement**; hole 9/10; 0 tag mismatches | 10 s/program; 102 s fit | sound, complete-by-construction; semantic correctness untested |
+| P4 | completion | `pointer-codec complete`, `pointer-genfit`, `pointer-gate`, MCP `pointer_complete` | base 16/20 valid (3 statement); fit **20/20 statement**; hole 9/10; 0 tag mismatches | 10 s/program; 102 s fit; +0.43 codec bpb | sound, complete-by-construction; semantic correctness untested |
 | P6 | repo memory + pack ops | `cml repo`, `pointer-pack ls/rm/diff` | exact history; retired ids never parse | prefix replay | exact memory; pack edits are data edits |
 | P8 | novelty telemetry | `pointer-novelty` | 1.59-1.81 in-domain vs **4.11** OOD (2.27x), exact | one encode pass | relative cost, not a probability |
 | P9 | paper + benchmark | planned | negatives + gates recorded | writing | a strong negative with reusable products |
@@ -40,6 +40,10 @@ cml pointer-pack diff    --a ... --b my_repo
 ```
 
 Install, audit, adapt, complete, edit. Every step is exact and priced.
+
+The adapted run passes all three duties on one file: verify 0.524 copy
+with **0 mismatches**, complete 33 valid bytes, novelty exact at 1.623
+payload bpb. Adaptation does not break the other surfaces.
 
 ## What the whole says
 
