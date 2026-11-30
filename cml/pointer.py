@@ -1039,11 +1039,14 @@ def load_losses(path: Path) -> list[float]:
     return [float(x) for x in data.get("losses", [])]
 
 
-def load_run(run: Path) -> tuple[PointerLM, codec.Lexicon, dict]:
+def load_run(run: Path, device: str = "cuda") -> tuple[PointerLM, codec.Lexicon, dict]:
     """Load an installed pointer pack: model, lexicon, and run metrics."""
     metrics = json.loads((run / "metrics.json").read_text())
     lex = codec.Lexicon.from_blob((run / "lexicon.bin").read_bytes())
-    return load_model(run / "model.pt"), lex, metrics
+    retired = frozenset(metrics.get("retired") or ())
+    if retired:
+        lex = codec.Lexicon(lex.units, sha=lex.sha, retired=retired)
+    return load_model(run / "model.pt", device), lex, metrics
 
 
 def roundtrip(pc: PointerCodec, data: bytes) -> dict:
@@ -1082,4 +1085,63 @@ def provenance(pc: PointerCodec, data: bytes, limit: int | None = None) -> dict:
         "spans": len(spans),
         "copy_fraction": span_bytes / max(len(data), 1),
         "tags": tags,
+    }
+
+
+def verify(pc: PointerCodec, data: bytes) -> dict:
+    """The north-star gate: exact codec, full attribution, zero mismatches."""
+    payload = pc.encode(data)
+    got, spans = pc.decode(payload, len(data), trace=True)
+    k = len(pc.lex.units)
+    blob = pc.lex.blob()
+    mismatches = 0
+    covered = 0
+    for a, b, s in spans:
+        if s >= k:
+            continue
+        covered += b - a
+        off = pc.lex.offsets()[s]
+        if blob[off : off + (b - a)] != data[a:b]:
+            mismatches += 1
+    contiguous = sum(b - a for a, b, _ in spans) == len(data)
+    checks = {
+        "exact": got == data,
+        "attributed": contiguous,
+        "resolved": mismatches == 0,
+    }
+    return {
+        "pass": all(checks.values()),
+        "checks": checks,
+        "spans": len(spans),
+        "copy_fraction": covered / max(len(data), 1),
+        "frame": len(payload),
+        "mismatches": mismatches,
+    }
+
+
+def pack_ls(lex: codec.Lexicon) -> list[dict]:
+    """The installed pack as rows: id, bytes, length."""
+    return [
+        {"id": i, "len": len(u), "unit": u.decode("utf-8", "replace")}
+        for i, u in enumerate(lex.units)
+    ]
+
+
+def pack_retire(lex: codec.Lexicon, ids: list[int]) -> codec.Lexicon:
+    """Retire units: ids and embeddings stay, the parse can never emit them."""
+    for i in ids:
+        if not 0 <= i < len(lex.units):
+            raise ValueError(f"pack: unit {i} out of range")
+    return codec.Lexicon(lex.units, sha=lex.sha, retired=lex.retired | set(ids))
+
+
+def pack_diff(a: codec.Lexicon, b: codec.Lexicon) -> dict:
+    """Units added, removed, retired, or restored between two packs."""
+    added = [i for i, u in enumerate(b.units) if u not in a.units]
+    removed = [i for i, u in enumerate(a.units) if u not in b.units]
+    return {
+        "added": added,
+        "removed": removed,
+        "retired": sorted(set(b.retired) - set(a.retired)),
+        "unretired": sorted(set(a.retired) - set(b.retired)),
     }

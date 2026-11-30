@@ -145,7 +145,13 @@ raw bytes -> greedy parse against the installed 512-unit pack
    T5 (MCP/patch/resume), RD1b (cross-project install; +0.091 miss),
    T8/T10 (arity-n and policy record), T3 (compression; retired).
 7. **Remaining work (outside this ledger).**
-   - P2: package the pack adapter (the 75:25 / 1k fit is proven).
+   - P2: **DONE (2026-11-30).** `pointer-pack ls|rm|diff` edit the
+     installed pack as data; a retired pack verifies exact with 0
+     mismatches and the retired ids never enter the parse.
+   - North star: **DONE (2026-11-30).** `colib/RESULTS-NORTHSTAR.md`:
+     one cortex codes (0.6269 copy) and generates (100% tagged) from
+     the same weights; 113,697 tags, 0 mismatches; 90 s pack fit.
+     `pointer-codec verify` is the one-command gate.
    - P3: **DONE (2026-11-30).** `pointer-codec trace` and the MCP
      `pointer_provenance` tag every span `copy@pack-offset` or
      `~neural`. On the 756,752 B slice: 436,560 tags, 148,944 copies,

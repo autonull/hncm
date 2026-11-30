@@ -600,3 +600,30 @@ def test_fast_byte_size_matches() -> None:
     fast = len(bytecodec.FastByteCodec(model).encode(data))
     slow = len(bytecodec.StaticByteCodec(model).encode(data))
     assert abs(fast - slow) <= 0.01 * slow
+
+
+def test_pointer_verify_and_pack_ops() -> None:
+    import pointer
+
+    data = b"def f(x):\n    return x + 1\n" * 8
+    full = codec.build_lexicon(data * 4, size=8, min_count=2, cap=4)
+    lex = codec.Lexicon(full.units[:8])
+    cfg = pointer.PointerConfig(
+        d=32, layers=1, heads=4, seq=32, active=8, steps=2, batch=8
+    )
+    model, _ = pointer.train_pointer(
+        pointer.elements(data, lex), lex.units, cfg, device="cpu"
+    )
+    pc = pointer.PointerCodec(model, lex, device="cpu")
+    res = pointer.verify(pc, data)
+    assert res["pass"] and res["mismatches"] == 0
+    assert res["checks"] == {"exact": True, "attributed": True, "resolved": True}
+    assert pointer.pack_ls(lex)[0]["id"] == 0
+    retired = pointer.pack_retire(lex, [1, 2])
+    assert retired.units == lex.units and retired.retired == frozenset({1, 2})
+    parse, _ = codec.greedy_parse(data, retired)
+    assert not {1, 2} & set(parse)
+    again = pointer.PointerCodec(model, retired, device="cpu")
+    assert again.decode(again.encode(data), len(data)) == data
+    diff = pointer.pack_diff(lex, retired)
+    assert diff["retired"] == [1, 2] and diff["added"] == []

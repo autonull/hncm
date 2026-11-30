@@ -8926,6 +8926,45 @@ def run_pointer_repo(steps: int = 8000, active: int = 512, seed: int = 0) -> int
     return 0
 
 
+def run_pointer_pack(
+    op: str,
+    run_id: str | None = None,
+    units: list[int] | None = None,
+    out: Path | None = None,
+    a: str | None = None,
+    b: str | None = None,
+) -> int:
+    """List, retire, or diff the installed pack's units."""
+    import pointer
+
+    if op == "ls":
+        _, lex, _ = pointer.load_run(RUNS / run_id, "cpu")
+        print(json.dumps(pointer.pack_ls(lex), indent=1))
+        return 0
+    if op == "diff":
+        _, la, _ = pointer.load_run(RUNS / a, "cpu")
+        _, lb, _ = pointer.load_run(RUNS / b, "cpu")
+        print(json.dumps(pointer.pack_diff(la, lb), indent=1))
+        return 0
+    model, lex, metrics = pointer.load_run(RUNS / run_id, "cpu")
+    new_lex = pointer.pack_retire(lex, units or [])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "model.pt").write_bytes((RUNS / run_id / "model.pt").read_bytes())
+    (out / "lexicon.bin").write_bytes(new_lex.blob())
+    row = dict(metrics)
+    row.update(
+        {
+            "id": out.name,
+            "pack_units": len(new_lex.units),
+            "pack_bytes": len(new_lex.blob()),
+            "retired": sorted(new_lex.retired),
+        }
+    )
+    (out / "metrics.json").write_text(json.dumps(row, indent=1))
+    print(f"pointer-pack: {out.name}: retired {units}; {len(new_lex.units)} units")
+    return 0
+
+
 def run_pointer_topk(run_id: str) -> int:
     import pointer
 
@@ -8972,6 +9011,16 @@ def run_pointer_topk(run_id: str) -> int:
     return 0
 
 
+def _pointer_device(want: str = "auto") -> str:
+    """`cuda` when it is present and has room; otherwise `cpu`."""
+    if want != "auto":
+        return want
+    if not torch.cuda.is_available():
+        return "cpu"
+    free, _ = torch.cuda.mem_get_info()
+    return "cuda" if free >= 1 << 30 else "cpu"
+
+
 def run_pointer_codec(
     op: str,
     run_id: str,
@@ -8980,16 +9029,49 @@ def run_pointer_codec(
     min_copy: float | None = None,
     max_bpd: float | None = None,
     limit: int = 200,
+    nbytes: int = 256,
+    seed: int = 0,
+    temperature: float = 1.0,
+    top_k: int = 0,
+    device: str = "auto",
 ) -> int:
-    """Encode, decode, trace, or gate-check with the installed pointer pack."""
+    """Encode, decode, trace, generate, verify, or gate-check a pack."""
     import pointer
 
-    model, lex, metrics = pointer.load_run(RUNS / run_id)
-    pc = pointer.PointerCodec(model, lex, half=True)
+    dev = _pointer_device(device)
+    model, lex, metrics = pointer.load_run(RUNS / run_id, dev)
+    pc = pointer.PointerCodec(model, lex, device=dev, half=dev == "cuda")
     if op == "trace":
         res = pointer.provenance(pc, src.read_bytes(), limit)
         print(json.dumps({"run": run_id, "path": str(src), **res}, indent=1))
         return 0
+    if op == "generate":
+        raw, tags = pc.continuation(
+            src if src is not None else b"",
+            nbytes,
+            seed,
+            temperature,
+            top_k,
+        )
+        copied = sum(b - a for a, b, t in tags if t.startswith("copy@"))
+        print(
+            json.dumps(
+                {
+                    "run": run_id,
+                    "bytes": len(raw),
+                    "copy_fraction": copied / max(len(raw), 1),
+                    "tags": [[a, b, t] for a, b, t in tags],
+                    "text": raw.decode("utf-8", "replace"),
+                },
+                indent=1,
+            )
+        )
+        return 0
+    if op == "verify":
+        data = src.read_bytes() if src is not None else _pointer_test(metrics)
+        res = pointer.verify(pc, data)
+        print(json.dumps({"run": run_id, "bytes": len(data), **res}, indent=1))
+        return 0 if res["pass"] else 1
     if op == "encode":
         blob = pc.encode(src.read_bytes())
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -9320,6 +9402,29 @@ def main(argv: list[str] | None = None) -> int:
             row.add_argument("--limit", type=int, default=200)
         else:
             row.add_argument("--out", type=Path, required=True)
+    gen = pcds.add_parser("generate")
+    gen.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    gen.add_argument("--prompt", default="")
+    gen.add_argument("--bytes", dest="nbytes", type=int, default=256)
+    gen.add_argument("--temperature", type=float, default=1.0)
+    gen.add_argument("--top-k", type=int, default=0)
+    gen.add_argument("--seed", type=int, default=0)
+    gen.add_argument("--device", default="auto")
+    ver = pcds.add_parser("verify")
+    ver.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    ver.add_argument("--in", dest="input", type=Path)
+    ver.add_argument("--device", default="auto")
+    ppk = sub.add_parser("pointer-pack")
+    ppks = ppk.add_subparsers(dest="op", required=True)
+    pls = ppks.add_parser("ls")
+    pls.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    prm = ppks.add_parser("rm")
+    prm.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    prm.add_argument("--unit", type=int, action="append", required=True)
+    prm.add_argument("--out", type=Path, required=True)
+    pdf = ppks.add_parser("diff")
+    pdf.add_argument("--a", required=True)
+    pdf.add_argument("--b", required=True)
     cb = sub.add_parser("codebench")
     cb.add_argument("--repo", type=Path, default=Path("."))
     cb.add_argument("--max-bytes", type=int, default=2_000_000)
@@ -9849,7 +9954,31 @@ def main(argv: list[str] | None = None) -> int:
             return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)
         if a.op == "trace":
             return run_pointer_codec(a.op, a.run, a.input, None, limit=a.limit)
+        if a.op == "generate":
+            prompt = a.prompt.encode() if a.prompt else None
+            return run_pointer_codec(
+                a.op,
+                a.run,
+                prompt,
+                None,
+                nbytes=a.nbytes,
+                seed=a.seed,
+                temperature=a.temperature,
+                top_k=a.top_k,
+                device=a.device,
+            )
+        if a.op == "verify":
+            return run_pointer_codec(a.op, a.run, a.input, device=a.device)
         return run_pointer_codec(a.op, a.run, a.input, a.out)
+    if a.cmd == "pointer-pack":
+        return run_pointer_pack(
+            a.op,
+            getattr(a, "run", None),
+            getattr(a, "unit", None),
+            getattr(a, "out", None),
+            getattr(a, "a", None),
+            getattr(a, "b", None),
+        )
     if a.cmd == "concept-codec":
         import tpack
 

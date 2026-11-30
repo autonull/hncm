@@ -303,6 +303,7 @@ class ByteArm:
 class Lexicon:
     units: tuple[bytes, ...]
     sha: str = ""
+    retired: frozenset[int] = frozenset()
     index: dict[bytes, int] = field(default=None, repr=False, compare=False)  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -351,9 +352,12 @@ def _sha(blob: bytes) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
-def make_trie(units: tuple[bytes, ...]) -> dict:
+def make_trie(units: tuple[bytes, ...], retired: frozenset[int] = frozenset()) -> dict:
+    """Longest-match trie; a retired unit is never matched."""
     root: dict = {}
     for i, unit in enumerate(units):
+        if i in retired or not unit:
+            continue
         node = root
         for b in unit:
             node = node.setdefault(b, {})
@@ -363,7 +367,7 @@ def make_trie(units: tuple[bytes, ...]) -> dict:
 
 def greedy_parse(data: bytes, lex: Lexicon, cap: int = 16) -> tuple[list[int], int]:
     """Longest-match parse.  A literal byte is `-1 - byte`."""
-    trie = make_trie(lex.units)
+    trie = make_trie(lex.units, lex.retired)
     out: list[int] = []
     covered = 0
     i = 0

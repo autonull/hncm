@@ -51,11 +51,33 @@ A new domain costs a 5,922 B pack and 1,000 steps. The source moves
 model run. LoRA r8 at the same wall time reaches repo 2.264: it does
 not adapt the target.
 
+## Clause 4 — the pack is editable, and deletion is exact
+
+The pack is the lexicon, so pack ops are data ops. Verified on the
+shipped 512 run:
+
+```
+cml pointer-pack rm   --run concept-pointer-code-a512-s8000 --unit 3 --unit 4 --out d
+cml pointer-pack diff --a concept-pointer-code-a512-s8000 --b d
+cml pointer-codec verify --run d --in tests/test_mcp.py --device cpu
+```
+
+| check | result |
+|---|---|
+| retired ids appear in the parse | **none** |
+| diff | `retired: [3, 4]`, nothing added or removed |
+| retired pack round-trip | **exact** |
+| attribution after deletion | 6,191 spans, 0 mismatches |
+
+Retirement keeps ids and embeddings, so the cortex keeps working; the
+parser can no longer emit the concept. Deleting a concept is a data
+edit, not a retrain.
+
 ## What this does and does not prove
 
 **Proven.** The library is data; one cortex serves both duties; every
 emitted byte resolves; a new pack is absorbed in 90 s with exactness
-intact.
+intact; a concept is retired by editing data and the codec stays exact.
 
 **Not proven.** Quality parity. At 20M params the same architecture
 loses to a byte trunk on code (+0.123 charged) and text (+0.127);
