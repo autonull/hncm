@@ -147,6 +147,7 @@ the lever that works.
   byte tagged.
 - `cml pointer-codec complete`: the CLI surface (`--penalty` included).
 - `cml pointer-genfit`: the 102 s statement-body fit.
+- `cml pointer-gate`: the 20-prompt gate (212.9 s, pass).
 - MCP `pointer_complete`: the same decode for the agent surface.
 - `test_pointer_extendable_prefixes`, `test_pointer_closers`,
   `test_strip_docstrings`, and the soundness test, which checks tags.
@@ -158,13 +159,6 @@ cd cml
 uv run cml pointer-codec complete --prompt 'def f(x):' \
   --run concept-pointer-code-a512-s8000
 uv run cml pointer-genfit --steps 3000
-uv run python - <<'PY'
-import ast, random, cml, pointer
-run = cml.RUNS / "concept-pointer-genstrip-a512-s3000"
-pc = pointer.PointerCodec(*pointer.load_run(run)[:2])
-lines = [x for x in cml.code_corpus().test.split(b"\n") if x.startswith(b"def ")]
-random.Random(0).shuffle(lines)
-progs = [pointer.complete(pc, x + b"\n    ") for x in lines[:20]]
-print(sum(ast.parse(p["program"]) is not None for p in progs if p["ok"]))
-PY
+uv run cml pointer-gate --run concept-pointer-genstrip-a512-s3000 \
+  --prompts 20
 ```

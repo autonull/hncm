@@ -9045,6 +9045,126 @@ def _strip_docstrings(blob: bytes) -> bytes:
     return ast.unparse(tree).encode()
 
 
+def _statement(blob: bytes) -> bool:
+    """True if a program has a top-level body statement that is not a docstring."""
+    import ast
+
+    try:
+        tree = ast.parse(blob)
+    except SyntaxError, ValueError:
+        return False
+    body = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body.extend(node.body)
+        else:
+            body.append(node)
+    return any(
+        not (
+            isinstance(n, ast.Expr)
+            and isinstance(n.value, ast.Constant)
+            and isinstance(n.value.value, str)
+        )
+        for n in body
+    )
+
+
+def run_pointer_gate(
+    run_id: str = "concept-pointer-code-a512-s8000",
+    prompts: int = 20,
+    set_n: int = 0,
+    min_emit: int = 32,
+    max_steps: int = 48,
+    device: str = "auto",
+) -> int:
+    """P4 gate: every returned program parses; at least 60% reach min_emit."""
+    import time
+
+    import pointer
+
+    dev = _pointer_device(device)
+    model, lex, _ = pointer.load_run(RUNS / run_id, dev)
+    pc = pointer.PointerCodec(model, lex, device=dev, half=dev == "cuda")
+    corpus = code_corpus()
+    lines = [x for x in corpus.test.split(b"\n") if x.startswith(b"def ")]
+    random.Random(set_n).shuffle(lines)
+    chosen = lines[set_n * 20 : set_n * 20 + prompts]
+    blob = lex.blob()
+    rows = []
+    t0 = time.perf_counter()
+    for i, line in enumerate(chosen):
+        prompt = line + b"\n    "
+        res = pointer.complete(
+            pc,
+            prompt,
+            min_emit=min_emit,
+            max_steps=max_steps,
+        )
+        program = res["program"]
+        valid = res["ok"] and res["emitted"] >= min_emit
+        contiguous = sum(b - a for a, b, _ in res["tags"]) == len(program)
+        bad = sum(
+            1
+            for a, b, tag in res["tags"]
+            if tag.startswith("copy@")
+            and blob[int(tag[5:]) : int(tag[5:]) + (b - a)] != program[a:b]
+        )
+        exact = pc.decode(pc.encode(program), len(program)) == program
+        rows.append(
+            {
+                "i": i,
+                "valid": bool(valid),
+                "statement": bool(valid and _statement(program)),
+                "emitted": res["emitted"],
+                "parses": (not valid) or _parses_ok(program),
+                "contiguous": contiguous,
+                "bad": bad,
+                "exact": exact,
+                "tail": program[len(prompt) :].decode("utf-8", "replace")[-70:],
+            }
+        )
+        print(
+            f"  gate {i:2d} valid {valid} statement {rows[-1]['statement']} "
+            f"({time.perf_counter() - t0:.0f}s)",
+            flush=True,
+        )
+    valid_n = sum(1 for r in rows if r["valid"])
+    stmt_n = sum(1 for r in rows if r["statement"])
+    checks = {
+        "parse": all(r["parses"] for r in rows),
+        "valid": valid_n >= math.ceil(0.6 * prompts),
+        "tags": all(r["contiguous"] for r in rows) and not any(r["bad"] for r in rows),
+        "exact": all(r["exact"] for r in rows),
+    }
+    print(
+        json.dumps(
+            {
+                "run": run_id,
+                "set": set_n,
+                "prompts": prompts,
+                "valid": valid_n,
+                "statement": stmt_n,
+                "seconds": round(time.perf_counter() - t0, 1),
+                "gate": checks,
+                "pass": all(checks.values()),
+                "rows": rows,
+            },
+            indent=1,
+        )
+    )
+    return 0 if all(checks.values()) else 1
+
+
+def _parses_ok(blob: bytes) -> bool:
+    import ast
+
+    try:
+        ast.parse(blob)
+    except SyntaxError, ValueError:
+        return False
+    return True
+
+
 def run_pointer_genfit(
     steps: int = 3000,
     lr: float = 1e-4,
@@ -9527,6 +9647,13 @@ def main(argv: list[str] | None = None) -> int:
     pgf.add_argument("--lr", type=float, default=1e-4)
     pgf.add_argument("--seed", type=int, default=0)
     pgf.add_argument("--out", type=Path)
+    pgt = sub.add_parser("pointer-gate")
+    pgt.add_argument("--run", default="concept-pointer-code-a512-s8000")
+    pgt.add_argument("--prompts", type=int, default=20)
+    pgt.add_argument("--set", dest="set_n", type=int, default=0)
+    pgt.add_argument("--min-emit", type=int, default=32)
+    pgt.add_argument("--max-steps", type=int, default=48)
+    pgt.add_argument("--device", default="auto")
     pcd = sub.add_parser("pointer-codec")
     pcds = pcd.add_subparsers(dest="op", required=True)
     pcr = pcds.add_parser("roundtrip")
@@ -10102,6 +10229,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_pointer_repo(a.steps, a.active, a.seed)
     if a.cmd == "pointer-genfit":
         return run_pointer_genfit(a.steps, a.lr, a.out, a.seed)
+    if a.cmd == "pointer-gate":
+        return run_pointer_gate(
+            a.run, a.prompts, a.set_n, a.min_emit, a.max_steps, a.device
+        )
     if a.cmd == "pointer-codec":
         if a.op == "roundtrip":
             return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)

@@ -161,8 +161,9 @@ raw bytes -> greedy parse against the installed 512-unit pack
      `pointer-genfit` (3,000 steps, 102 s, docstring-free train) moves
      statement bodies to **20/20** (10/10 on a second set; hole
      prompts 9/10 new statements) with 0 tag mismatches and exact
-     round-trip. `pointer-codec complete` and MCP `pointer_complete`
-     are the surfaces. Report: `colib/RESULTS-COMPLETE.md`.
+     round-trip. `pointer-codec complete`, `pointer-gate`, and MCP
+     `pointer_complete` are the surfaces. Report:
+     `colib/RESULTS-COMPLETE.md`.
    - P3: **DONE (2026-11-30).** `pointer-codec trace` and the MCP
      `pointer_provenance` tag every span `copy@pack-offset` or
      `~neural`. On the 756,752 B slice: 436,560 tags, 148,944 copies,
@@ -185,6 +186,7 @@ uv run cml pointer-codec roundtrip --run concept-pointer-code-a512-s8000 \
 uv run cml pointer-codec complete --run concept-pointer-code-a512-s8000 \
   --prompt 'def f(x):'
 uv run cml pointer-genfit --steps 3000
+uv run cml pointer-gate --run concept-pointer-genstrip-a512-s3000
 uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
 uv run cml pointer-topk --run concept-pointer-code-a512-s8000
 uv run cml train --units codec --corpus enwik8_10m --model pointer \
