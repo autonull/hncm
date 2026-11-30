@@ -1773,7 +1773,12 @@ def _write_concept_report() -> Path:
     rows = []
     for path in sorted(RUNS.glob("concept-*/metrics.json")):
         m = json.loads(path.read_text())
-        if m.get("corpus") == "code" and "bits_per_byte" in m and "shared_bpb" in m:
+        if (
+            m.get("corpus") == "code"
+            and m.get("pack_units") == 256
+            and "bits_per_byte" in m
+            and "shared_bpb" in m
+        ):
             rows.append(m)
     lines = [
         "# Concept LM (M1)",
@@ -5036,20 +5041,28 @@ def train_loop(
 
 
 def run_base(params: int, steps: int, seed: int, seq: int, corpus: str) -> int:
-    raw = corpus_bytes(corpus)
-    split = len(raw) * 9 // 10
-    ids = torch.frombuffer(bytearray(raw), dtype=torch.uint8).long()
-    train_win = windows(ids[:split], seq)
-    test_win = windows(ids[split:], seq)
+    if corpus == "code":
+        c = code_corpus()
+        raw, train_raw, test_raw = c.raw, c.train, c.test
+        tag = "code-"
+    else:
+        raw = corpus_bytes(corpus)
+        split = len(raw) * 9 // 10
+        train_raw, test_raw = raw[:split], raw[split:]
+        tag = ""
+    ids = torch.frombuffer(bytearray(train_raw), dtype=torch.uint8).long()
+    test_ids = torch.frombuffer(bytearray(test_raw), dtype=torch.uint8).long()
+    train_win = windows(ids, seq)
+    test_win = windows(test_ids, seq)
     lens = torch.ones_like(test_win[:, 1:])
     d, layers, heads = byte_preset(params)
     torch.manual_seed(seed)
     model = Trunk(256, d, layers, heads, seq).cuda()
     nparams = sum(p.numel() for p in model.parameters())
-    out = RUNS / f"base-byte-{params // 1_000_000}m-s{seed}"
+    out = RUNS / f"base-byte-{tag}p{params // 1_000_000}m-s{seed}"
     print(
-        f"BASE {out.name}: bytes={len(raw)} params={nparams / 1e6:.1f}M "
-        f"d={d} layers={layers} seq={seq}",
+        f"BASE {out.name}: bytes={len(raw)} train={len(train_raw)} "
+        f"params={nparams / 1e6:.1f}M d={d} layers={layers} seq={seq}",
         flush=True,
     )
     secs = train_loop(model, train_win, steps, 32, 3e-4)
@@ -5065,7 +5078,7 @@ def run_base(params: int, steps: int, seed: int, seq: int, corpus: str) -> int:
         "layers": layers,
         "heads": heads,
         "secs": secs,
-        "test_bytes": int((len(raw) - split)),
+        "test_bytes": len(test_raw),
         "corpus_sha": hashlib.sha256(raw).hexdigest(),
         "gates": {},
     }
@@ -8775,7 +8788,10 @@ def recorded_report() -> int:
 
 def _pointer_test(metrics: dict) -> bytes:
     """The held-out slice that the run measured; refuse a different corpus."""
-    for corpus in (code_corpus(), shakespeare_corpus(), enwik8_corpus()):
+    c = code_corpus()
+    if c.sha == metrics["corpus_sha"] and c.train_sha == metrics["train_sha"]:
+        return c.test[: metrics["test_bytes"]]
+    for corpus in (shakespeare_corpus(), enwik8_corpus()):
         if (
             corpus.sha == metrics["corpus_sha"]
             and corpus.train_sha == metrics["train_sha"]

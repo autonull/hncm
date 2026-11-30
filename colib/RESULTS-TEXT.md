@@ -15,10 +15,10 @@ The byte trunk is `cml base` on the same bytes.
 |---|---:|---:|---:|---:|---:|
 | byte trunk d320 l7 | 8.79 M | 1.8632 | 1.8632 | 1.000 | — |
 | byte trunk d448 l9 | 21.94 M | **1.8268** | **1.8268** | 1.000 | — |
-| pointer 512 pack | 20.02 M | 1.8659 teacher / 1.9221 frame | **1.9843** | 1.827 | 0.730 |
+| pointer 512 pack | 20.02 M | 1.8659 teacher / 1.9221 frame | **1.9534** | 1.827 | 0.730 |
 
-- The pointer's charged bpb is frame payload + frame header + 8 x pack
-  bytes / held-out bytes (3,859 B pack, 3,909 B header).
+- The pointer's charged bpb is frame payload + frame header; the
+  3,909 B header embeds the 3,859 B pack.
 - Full 1,000,000 B round-trip is exact; 0.730 of the bytes are verified
   pack spans; 277,316 spans.
 - The pointer makes 0.547 decisions/byte, **1.83x fewer** than the byte
@@ -30,8 +30,8 @@ The byte trunk is `cml base` on the same bytes.
 
 | basis | baseline | +0.03 | pointer | verdict |
 |---|---:|---:|---:|---|
-| equal params (21.94 M) | 1.8268 | 1.8568 | 1.9843 | **FAIL +0.128** |
-| equal FLOPs (10.96 M, interpolated) | 1.8544 | 1.8844 | 1.9843 | **FAIL +0.100** |
+| equal params (21.94 M) | 1.8268 | 1.8568 | 1.9534 | **FAIL +0.127** |
+| equal FLOPs (10.96 M, interpolated) | 1.8544 | 1.8844 | 1.9534 | **FAIL +0.099** |
 | equal FLOPs, teacher metric only | 1.8544 | 1.8844 | 1.8659 | pass |
 
 The equal-FLOPs baseline is the log-linear interpolation between the two
@@ -42,13 +42,15 @@ a third measured run.
 ## Verdict
 
 - The concept channel does **not** reach text parity when the pack is
-  charged. The product claim narrows to code and structured data.
+  charged. E0 fails on both axes: on code the 5M win also reverses at
+  20M (`RESULTS-CODE-20M.md`). The equal-quality claim is dead at
+  7-10 MB of training data; keep the exact-memory products.
 - Copy coverage is not the problem: 73% of enwik8 bytes are verified
   pack spans, higher than the 62% on code. The byte trunk prices those
   spans slightly better than the pointer's per-decision cost.
-- On code the same codec is 0.121 bpb better on two seeds with 1.73x
-  fewer decisions (`RESULTS-1H.md`). Text is the predicted failure mode,
-  not a new one.
+- On code at 5M the same codec is 0.120 bpb better on two seeds with
+  1.73x fewer decisions (`RESULTS-1H.md`), but the sign reverses at
+  20M. Text is the predicted failure mode, not a new one.
 - This does not reopen typed holes or the librarian. E1 stays gated on
   the code path; text stays a control.
 

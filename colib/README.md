@@ -169,7 +169,7 @@ These are design rules. Each one killed a simpler design.
 | Concepts add +0.077 over flat copy; 44.5% of held-out bytes are known templates with new fills | `cml/reports/CONCEPT-UNION.md` | holes and composition are real |
 | Event-fill SFT reaches 0.127 against a 0.751 copy ceiling | `cml/reports/EVENT-LM.md` | selection, not vocabulary, is the gap |
 | The trained 512 pointer copies 0.62 at 1.7334 B/decision, exact | `cml/reports/POINTER-CODEC-a512.md` | exact concept emission works end to end |
-| At ~5M params on the same split, the q512 pointer is 1.573 charged bpb mean (two seeds) vs 1.694 for the byte trunk (−0.121), 0.617 exact copy, 1.73x fewer decisions | `colib/RESULTS-1H.md` | the strong −0.10 code gate is met on two seeds |
+| At ~5M params on the same split, the q512 pointer is 1.573 charged bpb mean (two seeds) vs 1.694 for the byte trunk (−0.121), 0.617 exact copy, 1.73x fewer decisions | `colib/RESULTS-1H.md` | the strong −0.10 code gate is met on two seeds at 5M; it reverses at 20M |
 | Free generation parses 0/32 across prompts, temperatures, top-k, 5.2M/20M | `colib/RESULTS-GATES.md` | the pointer is a teacher-forced codec, not a valid-code generator |
 | Zero-shot pack swap is 1.44 bpb worse on the repo holdout | `colib/RESULTS-GATES.md` | the head is pack-specific; content embeddings are not enough |
 | Cross-project install misses; zero-shot packs lose | `cml/reports/TPACK-SCORE-CROSS.md` | fit or induce the pack for the domain |
@@ -233,7 +233,7 @@ harvest order are in `PRODUCTS.md`.
 
 | # | product | what ships | unlocked by | status | honest claim |
 |---|---|---|---|---|---|
-| P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | planned | the breakthrough: one distribution, two duties |
+| P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | **falsified at 20M** | the 5M win reverses at scale; exact products survive |
 | P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | 0.62 copy, 1.7334 B/decision, exact |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
 | P3 | **provenance API** | every output byte tagged `copy@offset` or `~neural` | E0 | prototype | auditable generation at byte granularity |
@@ -247,7 +247,9 @@ harvest order are in `PRODUCTS.md`.
 Product rules:
 
 - P1 and P6 are products today. Do not break them.
-- P2, P3, P5, P8 need E0. P4, P7 need E1. P9 needs all gates.
+- E0 failed at 20M on code and text. P2, P3, P5 survive as exact-memory
+  products; P4, P7 (holes/librarian) are gated off on this axis. P9
+  becomes a strong negative plus the exact-memory products.
 - A product claim must name its gate and its baseline. No claim without
   a charged pack and a fixed holdout.
 
@@ -259,14 +261,19 @@ Product rules:
 compute, does the concept-event cortex match a byte transformer on
 held-out bpb while emitting exact concepts?
 
-**Status:** the code bpb arm is done (`RESULTS-1H.md`): 1.652 mean
-charged bpb (two seeds) vs 1.694, parity gate met, strong 0.10 gate
-missed. Generation and zero-shot pack swap fail (`RESULTS-GATES.md`).
-The **text control fails** (`RESULTS-TEXT.md`): at ~20M params the 512
-pointer is 1.984 charged bpb vs 1.827 for the byte trunk on the same
-enwik8 split; the equal-FLOPs interpolation is 1.854, so the miss is
-+0.128 equal-param and +0.100 equal-FLOPs. The claim narrows to code
-and structured data. A head-fit adaptation remains open.
+**Status: FAIL at 20M.** The 5M code arm passed (`RESULTS-1H.md`):
+1.652 mean charged bpb (two seeds) vs 1.694, the strong −0.10 gate.
+The **code scale fails** (`RESULTS-CODE-20M.md`): at 20.1M the pointer
+is 1.673 charged bpb vs 1.550 for the 21.9M byte trunk (+0.123); the
+5M −0.120 win reverses because the pointer overfits the 7.24 MB split
+(train loss 0.917, held-out 1.589). The **text control fails**
+(`RESULTS-TEXT.md`): 1.953 vs 1.827 (+0.127 equal-param, +0.099
+equal-FLOPs). Generation and zero-shot pack swap fail
+(`RESULTS-GATES.md`).
+**E0 verdict: the equal-quality LM claim is dead at 7-10 MB of training
+data.** Keep the exact-memory products (P2 pack adapter, P3 provenance,
+P5 fast decode) and publish the negative. A head-fit adaptation is no
+longer on the critical path.
 
 **Arms** (same corpus, same split, seed 0):
 
@@ -320,8 +327,10 @@ not headline numbers):
 | parse | greedy / DP | does selection at parse time pay? |
 
 **Kill rule:** if G0 text misses by more than 0.10 bpb after one scale
-sweep, the equal-quality LM claim is dead. Keep the exact-memory
-products and publish the negative. If G1 < 0.30, stop the unified model.
+sweep, the equal-quality LM claim is dead. **Triggered 2026-11-30:**
+text is +0.127 equal-param, code is +0.123 at 20M. Keep the
+exact-memory products and publish the negative. If G1 < 0.30, stop the
+unified model.
 
 **Cost:** minutes for the code bpb arm (done), hours for generation
 and JSON, days for scale and text. One scale sweep, three corpora, two
@@ -375,9 +384,14 @@ paper gate, not a product gate. No big claim before E3.
 
 | tier | result | evidence required | products |
 |---|---|---|---|
-| **minimum** | an exact concept-memory codec on code: 0.5+ coverage, parity within +0.03 bpb at equal compute, provenance, exact codec | G0 code, G1, G3, G3c | P1, P3, P6 |
-| **strong** | a 0.10 bpb win on code/JSON, valid generation, 2x fewer sequential steps, holes +10 points, pack adaptation beats LoRA | G0 code/JSON, G3b, G4, G5 | P2, P4, P5, P7 |
+| **minimum** | an exact concept-memory codec on code: 0.5+ coverage, parity within +0.03 bpb at 5M, provenance, exact codec | G0 code, G1, G3, G3c | P1, P3, P6 |
+| **strong** | a 0.10 bpb win on code at 5M, valid generation, 2x fewer sequential steps, holes +10 points, pack adaptation beats LoRA | G0 code/JSON, G3b, G4, G5 | P2, P4, P5, P7 |
 | **breakthrough** | text parity within +0.03 bpb at equal compute, structured win, induction lowers held-out DL across domains, a 30M model + 20 KB pack competitive with much larger byte models at equal or lower inference FLOPs on structured data | G0–G5, E3, second seed | all |
+**Outcome (2026-11-30):** the minimum tier holds at 5M. The strong
+tier holds at 5M but reverses at 20M on the same split (+0.123 charged;
+`RESULTS-CODE-20M.md`). The breakthrough tier fails on text
+(`RESULTS-TEXT.md`). The quality claim does not survive scale on
+7-10 MB.
 
 A breakthrough is not "beats GPT." It is: **a new architecture that is
 competitive at equal compute, exact, auditable, and adapted by data
@@ -405,31 +419,35 @@ adaptation, that is still a strong result and a real product.
 **Proven.** Exact concept emission; content-addressed install; neural
 pricing; 0.62–0.99 exact copy coverage; a verified gate with 100%
 precision; pack induction; arithmetic framing; provenance; a
-parameter-matched code result: the q512 pointer is 1.573 charged bpb
-mean (two seeds) vs 1.694 (−0.121) at 1.73x fewer decisions, meeting
-the strong −0.10 gate; a 1.5-minute 75:25 source-replay fit adds a
+parameter-matched code result at 5M: the q512 pointer is 1.573 charged bpb mean (two seeds) vs 1.694
+(−0.121) at 1.73x fewer decisions, meeting the strong −0.10 gate (it
+reverses at 20M); a 1.5-minute 75:25 source-replay fit adds a
 repo pack at +0.003 source and −0.110 target, beating LoRA r8 (2.264)
 at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`).
 
-**Plausible.** The q512 win extends to JSON/TOML; a small cortex over
-events wins on sequential depth, pack size, and adaptation; generation
-quality improves with holes or a constrained decode.
+**Plausible.** The exact codec is useful as a compression and
+provenance product; a small cortex over events wins on sequential
+depth, pack size, and adaptation; generation quality improves with
+holes or a constrained decode.
 
-**Unproven.** bpb parity on code at scale; generation
-quality at 5.2M/20M (2/32 parse); zero-shot pack swap (repo pack 3.513
-vs 1.997); the LoRA comparison for G5; holes at scale; induction that
-lowers held-out DL.
-**Falsified.** bpb parity on natural text at ~20M: the 512 pointer is
-1.984 charged vs 1.827 for the byte trunk (`RESULTS-TEXT.md`). The
-unified equal-quality claim is narrowed to code and structured data.
+**Unproven.** generation quality at 5.2M/20M (2/32 parse); zero-shot
+pack swap (repo pack 3.513 vs 1.997); the LoRA comparison for G5; holes
+at scale; induction that lowers held-out DL.
+**Falsified.** bpb parity at 20M. On code the 512 pointer is 1.673
+charged vs 1.550 for the 21.9M byte trunk (+0.123), reversing the
+5M win; the pointer overfits the 7.24 MB split
+(`RESULTS-CODE-20M.md`). On enwik8 text the pointer is 1.953 vs 1.827
+(+0.127 equal-param, +0.099 equal-FLOPs; `RESULTS-TEXT.md`). The
+equal-quality LM claim is dead at 7-10 MB of training data.
 
 **Out of scope.** Frontier general-model quality on one 3080. A claim
 that this beats GPT-scale models. Compression ratio as the product.
 
-**Honest answer:** yes, a novel and useful concept-memory LM is
-achievable on this hardware if the win is defined on structured data,
-compute, and adaptation. No, a general frontier LM is not. E0 tells the
-difference cheaply.
+**Honest answer:** the exact-memory products (verified copy, provenance,
+pack adaptation, fast decode) are achievable on this hardware and are
+worth shipping. The equal-quality LM claim is not: it wins at 5M, then
+loses at 20M on both code and text. No, a general frontier LM is not.
+E0 settled the difference for minutes, not weeks.
 
 ## 11. Risks and kill criteria
 
@@ -447,10 +465,11 @@ difference cheaply.
 
 ## 12. Order of work
 
-0. **DONE (two 12-minute runs):** the strong code result. The q512
-   pointer is **1.573 charged bpb mean (two seeds) vs 1.694** for the
-   byte trunk (−0.121), with 1.73x fewer decisions and exact 0.617
-   copy. The seq-256 seeds are 1.639–1.666. See `RESULTS-1H.md`.
+0. **DONE (two 12-minute runs at 5M):** the strong code result.
+   The q512 pointer is **1.573 charged bpb mean (two seeds) vs 1.694**
+   for the byte trunk (−0.121), with 1.73x fewer decisions and exact
+   0.617 copy. **It reverses at 20M (+0.123; `RESULTS-CODE-20M.md`).**
+   The seq-256 seeds are 1.639–1.666. See `RESULTS-1H.md`.
 1. **Generation: free fails; guarded prefix passes.** Free samples
    parse 2/32. A parser-guarded decode returns a **valid prefix 4/4** at
    T=0.8 on both q512 seeds (10–537 B). Next: typed holes (E1) to make
@@ -459,13 +478,14 @@ difference cheaply.
    1.589 (base 1.586) and moves repo from 1.997 to 1.887, exact, in
    ~90 s. LoRA r8 at the same time reaches repo 2.264 and code 1.573.
    Zero-shot still fails.
-3. **Days:** scale to 20M, add the text control, train a second byte
-   baseline seed. The text control is **done and negative**
-   (`RESULTS-TEXT.md`); the claim narrows to code and structured data.
-   Still open: a code 20M matched pair, a second code-baseline seed, and
-   a head-fit adaptation.
-4. **Weeks:** holes and librarian only if the generation and adaptation
-   gates pass. No phase starts before its predecessor passes.
+3. **Days:** scale to 20M and add the text control. Both are **done and
+   negative** (`RESULTS-CODE-20M.md`, `RESULTS-TEXT.md`). The 5M code
+   win does not survive scale; the equal-quality claim is dead at
+   7-10 MB. Stop this branch. The surviving work is the exact-memory
+   product line (P2/P3/P5) and a published negative.
+4. **Weeks:** holes and librarian are **gated off**: the generation and
+   adaptation gates did not pass at scale. Do not start them on this
+   axis.
 
 ## 13. Working rules
 
@@ -497,5 +517,6 @@ difference cheaply.
 - `cml/reports/POINTER-TOPK-a512-s8000.md` — the trained 512 pointer.
 - `cml/reports/POINTER-CODEC-a512.md` — exact codec, T12 gate.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
+- `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.
 - `cml/reports/TPACK-SCORE-CROSS.md` — cross-project install miss.
