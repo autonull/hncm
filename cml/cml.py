@@ -1611,6 +1611,7 @@ def train_concept(
     proof: int = 50_000,
     rotate: int = 8,
     full_every: int = 8,
+    tag: str = "",
 ) -> int:
     """M1: train a concept LM on the codec pack and write CONCEPT.md."""
     import pointer
@@ -1620,7 +1621,8 @@ def train_concept(
     lex = _lexicon_for(corpus, units, min_count, cap)
     active_lex = codec_mod.Lexicon(lex.units[:active])
     k = len(active_lex.units)
-    rid = f"concept-{model_kind}-{corpus_name}-p{params // 1_000_000}m-s{steps}"
+    suffix = f"-{tag}" if tag else ""
+    rid = f"concept-{model_kind}-{corpus_name}-p{params // 1_000_000}m-s{steps}{suffix}"
     out = RUNS / rid
     out.mkdir(parents=True, exist_ok=True)
     test_ids, test_lens = _concept_stream(corpus.test, active_lex)
@@ -4962,6 +4964,31 @@ def enwik8_corpus() -> CodeCorpus:
         cut,
         hashlib.sha256(raw).hexdigest(),
         hashlib.sha256(raw[:cut]).hexdigest(),
+    )
+
+
+def repo_corpus(every: int = 5) -> CodeCorpus:
+    """The repo's own `.py` split: every `every`th file is held out."""
+    files = sorted(
+        p
+        for p in ROOT.rglob("*.py")
+        if not any(
+            q in p.parts for q in (".venv", "runs", "__pycache__", "tests", ".git")
+        )
+    )
+    test_files = files[::every]
+    train_files = [p for p in files if p not in test_files]
+    train = b"\n".join(p.read_bytes() for p in train_files)
+    test = b"\n".join(p.read_bytes() for p in test_files)
+    raw = train + b"\n" + test
+    return CodeCorpus(
+        raw,
+        train,
+        test,
+        (),
+        len(train) + 1,
+        hashlib.sha256(raw).hexdigest(),
+        hashlib.sha256(train).hexdigest(),
     )
 
 
@@ -8791,7 +8818,7 @@ def _pointer_test(metrics: dict) -> bytes:
     c = code_corpus()
     if c.sha == metrics["corpus_sha"] and c.train_sha == metrics["train_sha"]:
         return c.test[: metrics["test_bytes"]]
-    for corpus in (shakespeare_corpus(), enwik8_corpus()):
+    for corpus in (repo_corpus(), shakespeare_corpus(), enwik8_corpus()):
         if (
             corpus.sha == metrics["corpus_sha"]
             and corpus.train_sha == metrics["train_sha"]
@@ -8801,6 +8828,102 @@ def _pointer_test(metrics: dict) -> bytes:
     if corpus.train_sha != metrics["train_sha"]:
         raise SystemExit("pointer: corpus train sha mismatch")
     return corpus.test[: metrics["test_bytes"]]
+
+
+def run_pointer_repo(steps: int = 8000, active: int = 512, seed: int = 0) -> int:
+    """T13: fit a 512 pack on the repo train and parse its held-out files."""
+    import pointer
+
+    c = repo_corpus()
+    lex = _lexicon_for(c, 8192, 16, 16)
+    active_lex = codec_mod.Lexicon(lex.units[:active])
+    cfg = pointer.PointerConfig(
+        d=256,
+        layers=6,
+        heads=8,
+        seq=256,
+        active=active,
+        steps=steps,
+        seed=seed,
+        span="ngram",
+        head="joint",
+    )
+    model, losses = pointer.train_pointer(
+        pointer.elements(c.train, active_lex), active_lex.units, cfg
+    )
+    run = RUNS / f"pointer-repo-a{active}-s{steps}"
+    run.mkdir(parents=True, exist_ok=True)
+    pointer.save_model(run / "model.pt", model, cfg, losses)
+    (run / "lexicon.bin").write_bytes(active_lex.blob())
+    pc = pointer.PointerCodec(model, active_lex)
+    payload = pc.encode(c.test)
+    got = pc.decode(payload, len(c.test))
+    if got != c.test:
+        raise SystemExit("pointer-repo: round-trip failed")
+    ids = pointer.elements(c.test, active_lex)
+    k = len(active_lex.units)
+    span_bytes = sum(len(active_lex.units[i]) for i in ids if i < k)
+    coverage = span_bytes / len(c.test)
+    decisions = int(len(ids))
+    bpd = len(c.test) / decisions
+    frame = codec_mod.pack_frame(
+        2, len(c.test), payload, c.sha, c.train_sha, active_lex
+    )
+    n = len(c.test)
+    metrics = {
+        "id": run.name,
+        "corpus": "repo",
+        "params": sum(p.numel() for p in model.parameters()),
+        "steps": steps,
+        "seed": seed,
+        "active": active,
+        "span": cfg.span,
+        "head": cfg.head,
+        "pack_units": k,
+        "pack_bytes": len(active_lex.blob()),
+        "train_bytes": len(c.train),
+        "test_bytes": n,
+        "corpus_sha": c.sha,
+        "train_sha": c.train_sha,
+        "coverage": coverage,
+        "span_bytes": span_bytes,
+        "decisions": decisions,
+        "bytes_per_decision": bpd,
+        "payload_bpb": 8 * len(payload) / n,
+        "shared_bpb": 8 * len(frame) / n,
+        "payload_bytes": len(payload),
+        "header_bytes": len(frame) - len(payload),
+        "roundtrip": True,
+        "train_loss": sum(losses[-50:]) / max(len(losses[-50:]), 1),
+        "git": git_sha(),
+    }
+    write_json(run / "metrics.json", metrics)
+    gate = coverage >= 0.60 and bpd <= 2.0
+    text = "\n".join(
+        [
+            "# Pointer on the repo holdout (T13)",
+            "",
+            f"- split: {len(c.train):,} B train / {n:,} B held-out, every 5th "
+            "`.py` under `cml/`",
+            f"- pack {k} units / {len(active_lex.blob()):,} B; d256 l6, "
+            f"{steps:,} steps, n-gram joint, seed {seed}",
+            f"- parse coverage **{coverage:.3f}**; **{bpd:.3f} B/decision** "
+            f"({decisions:,} decisions, {span_bytes:,} span bytes)",
+            f"- frame {metrics['payload_bpb']:.3f} payload / "
+            f"{metrics['shared_bpb']:.3f} shared bpb; {n:,} B exact round-trip",
+            f"- gate: copy >=0.60 at <=2.0 B/decision: {'PASS' if gate else 'FAIL'}",
+            "",
+            "Complete policy on the same split: 0.655 copy at 2.63 B/decision.",
+            "A pass means the pointer beats the complete policy's budget with a",
+            "fitted repo pack; it does not install the code pack.",
+            "",
+            f"Run: `{run.name}` (local, gitignored).",
+            "",
+        ]
+    )
+    write_text(REPORTS / "POINTER-REPO.md", text)
+    print(text)
+    return 0
 
 
 def run_pointer_topk(run_id: str) -> int:
@@ -9000,6 +9123,7 @@ def main(argv: list[str] | None = None) -> int:
     tr.add_argument("--active", type=int, default=256)
     tr.add_argument("--concept-seq", type=int, default=256)
     tr.add_argument("--rotate", type=int, default=8)
+    tr.add_argument("--tag", default="")
     tr.add_argument("--full-every", type=int, default=8)
     tr.add_argument("--min-count", type=int, default=16)
     tr.add_argument("--cap", type=int, default=16)
@@ -9172,6 +9296,10 @@ def main(argv: list[str] | None = None) -> int:
         row.add_argument("--max-n", type=int, default=6)
     ptk = sub.add_parser("pointer-topk")
     ptk.add_argument("--run", default="concept-pointer-code-p5m-s8000")
+    prp = sub.add_parser("pointer-repo")
+    prp.add_argument("--steps", type=int, default=8000)
+    prp.add_argument("--active", type=int, default=512)
+    prp.add_argument("--seed", type=int, default=0)
     pcd = sub.add_parser("pointer-codec")
     pcds = pcd.add_subparsers(dest="op", required=True)
     pcr = pcds.add_parser("roundtrip")
@@ -9706,6 +9834,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if a.cmd == "pointer-topk":
         return run_pointer_topk(a.run)
+    if a.cmd == "pointer-repo":
+        return run_pointer_repo(a.steps, a.active, a.seed)
     if a.cmd == "pointer-codec":
         if a.op == "roundtrip":
             return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)
@@ -9917,6 +10047,7 @@ def main(argv: list[str] | None = None) -> int:
                 a.proof,
                 a.rotate,
                 a.full_every,
+                a.tag,
             )
         return train_text(
             a.corpus,

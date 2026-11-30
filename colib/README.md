@@ -234,7 +234,7 @@ harvest order are in `PRODUCTS.md`.
 | # | product | what ships | unlocked by | status | honest claim |
 |---|---|---|---|---|---|
 | P0 | **CoLib-0 technique** | one trained cortex + induced library; generates and codes from raw bytes | E0–E2 | **falsified at 20M** | the 5M win reverses at scale; exact products survive |
-| P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | 0.62 copy, 1.7334 B/decision, exact |
+| P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | 0.62 copy, 1.7334 B/decision, exact; repo 0.556 at 512; 1,024 costs +0.272 bpb |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
 | P3 | **provenance API** | every output byte tagged `copy@offset` or `~neural` | E0 | prototype | auditable generation at byte granularity |
 | P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | prototype: 4/4 valid prefixes at T=0.8, 10–537 B | valid prefix by construction; full program unproven |
@@ -516,6 +516,8 @@ E0 settled the difference for minutes, not weeks.
   copy ceiling.
 - `cml/reports/POINTER-TOPK-a512-s8000.md` — the trained 512 pointer.
 - `cml/reports/POINTER-CODEC-a512.md` — exact codec, T12 gate.
+- `cml/reports/POINTER-REPO.md` — repo holdout, 0.556 copy at 512.
+- `cml/reports/POINTER-PACK1024.md` — 1,024 pack loses 0.272 bpb.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.

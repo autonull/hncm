@@ -8,6 +8,8 @@ content pointer over an installed, trained pack. E0 is DONE and negative
 at 20M on both code and text; the equal-quality LM claim is dead at
 7-10 MB of training data. The exact 512 codec survives as a
 compression/provenance product (`colib/RESULTS-CODE-20M.md`).
+T13 repo 512 copies 0.556 (gate fail); T12b 1,024 buys copy at
++0.272 bpb (keep 512). The 512 pack is the Pareto point.
 
 ## 0. Fresh context
 
@@ -105,27 +107,33 @@ raw bytes -> greedy parse against the installed 512-unit pack
      off E1/E2 on this axis. The 512 codec still ships as a
      compression/provenance product (0.620 copy, 1.7334 B/decision,
      exact).
-3. **T13 — repo holdout. COMPONENT TEST, next.**
+3. **T13 — repo holdout. DONE (2026-11-30), FAIL on copy.**
    - This is a data point for the exact codec product (P1), not an
      equal-quality claim; see `colib/README.md` §7.
-   - Fit a 512-unit pack on the repo train with the 512 recipe (8k
-     steps, ~4.5 min GPU); parse the held-out files with that pack.
-   - Corpus: the `CONCEPT-POLICY.md` split, every 5th `.py` file under
-     `cml/` (currently 19 train / 5 held-out files). That split is
-     inline in `templates.run_policy`; extract it to a helper first.
-   - Measure copy fraction and B/decision; compare to the complete
-     policy (0.655 / 2.63) on the same split.
-   - Gate: copy fraction >= 0.60 at B/decision <= 2.0.
-   - Add a `pointer-repo` command that fits, saves the run, measures, and
-     writes `reports/POINTER-REPO.md`; the gate must be reproducible.
+   - Result: 512-unit repo pack, 5,922 B, 8k steps, 5.21M params.
+     Parse coverage **0.556**, **1.654 B/decision**, 97,295 B exact
+     round-trip, frame 2.558 payload / 3.049 shared bpb. Gate
+     (copy >=0.60 at <=2.0): **FAIL on copy by 0.044**; B/decision
+     passes.
+   - Report: `reports/POINTER-REPO.md`; run
+     `runs/pointer-repo-a512-s8000` (local).
+   - The complete policy (0.655 / 2.63) stays. The repo's identifiers
+     are more diverse than the code corpus; 512 units do not cover
+     them. The 1,024 pack is the next lever (T12b).
+   - Corpus: every 5th `.py` under `cml/` (20 train / 5 held-out;
+     761,437 B / 97,295 B). The split lives in `repo_corpus`.
    - Do not install the code-corpus pack on the repo; RD1b shows that
-     cross-project install misses.  Fit the repo pack.
-4. **T12b — 1,024 pack. PAID OPTION, after T13.**
-   - One 8k-step run with the same recipe (`active=1024`, d256 l6,
-     ngram joint).
-   - Gate: copy fraction > 0.620 and B/decision <= 1.7334; else keep 512.
-   - Not a sweep. With E0 dead, this buys compression coverage, not a
-     bpb win.
+     cross-project install misses. Fit the repo pack.
+4. **T12b — 1,024 pack. DONE (2026-11-30), FAIL. Keep 512.**
+   - 5.21M, 8k steps, seed 0, d256 l6. Coverage **0.721** (up from
+     0.620) but **1.988 B/decision** and **1.858 shared bpb**.
+   - Registered gate: copy PASS, B/decision 1.988 > 1.7334 FAIL.
+     Re-registered gate: copy PASS, charged 1.858 > 1.586 FAIL
+     (+0.272). Full 756,752 B round-trip exact.
+   - Cause: the same 5.21M model scores twice the symbols; more copy
+     does not buy a cheaper codec. A larger pack needs a larger
+     pointer, which is a different arm. Report:
+     `reports/POINTER-PACK1024.md`.
 5. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
    coverage at 100% precision and 1.56x.  It cuts checks; it does not
    move the copy fraction.  Run only after T13.
@@ -149,6 +157,9 @@ uv run cml base --corpus code --params 20000000 --steps 6000
 uv run cml train --units codec --corpus code --model pointer \
   --params 20000000 --active 512 --steps 8000 --concept-seq 512 --batch 32
 uv run cml pointer-codec roundtrip --run concept-pointer-code-p20m-s8000
+uv run cml pointer-repo --steps 8000 --active 512
+uv run cml train --units codec --corpus code --model pointer \
+  --params 5000000 --active 1024 --steps 8000 --concept-seq 256 --tag a1024
 ```
 
 The 512 training recipe (8k steps, ~4.5 min GPU; the saved run):
@@ -192,8 +203,8 @@ PY
 | E0 text control (DONE, FAIL) | charged bpb <= baseline + 0.03 at 20M on enwik8 | high | claim dead at this scale |
 | E0 code 20M pair (DONE, FAIL) | code gate holds at scale | high | claim stays at 5M |
 | E0 verdict (DONE) | 20M parity on code and text | high | keep exact products; publish negative |
-| T13 repo 512 | >=0.60 copy at <=2.0 on the repo holdout | medium | complete policy stays |
-| T12b 1,024 | copy >0.620 at <=1.7334 | low-medium | keep 512 |
+| T13 repo 512 (DONE, FAIL) | >=0.60 copy at <=2.0 on the repo holdout | high | complete policy stays; 1,024 is the lever |
+| T12b 1,024 (DONE, FAIL) | copy >0.620 at <=1.7334 | high | keep 512; more copy costs 0.272 bpb |
 | north star | 0.75+ copy at <=2.0 | low-medium | needs a 2,048 pack + selector |
 
 - **Minimum success**: an exact pointer codec that matches the complete
@@ -219,6 +230,10 @@ PY
 - `reports/CONCEPT-POLICY.md`: complete policy, 0.655 / 2.63.
 - `colib/RESULTS-TEXT.md`: E0 text control, 1.953 charged vs 1.827.
 - `colib/RESULTS-CODE-20M.md`: E0 code scale, 1.673 vs 1.550.
+- `reports/POINTER-REPO.md`: T13 repo holdout, 0.556 copy at 1.654
+  B/decision (gate fail).
+- `reports/POINTER-PACK1024.md`: T12b 1,024 pack, 0.721 copy but
+  1.858 shared bpb (gate fail).
 - `runs/concept-pointer-enwik8_10m-p20m-s6000/`,
   `runs/base-byte-10m-s0/`, `runs/base-byte-20m-s0/`,
   `runs/concept-pointer-code-p20m-s8000/`,
