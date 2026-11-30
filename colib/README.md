@@ -262,7 +262,11 @@ held-out bpb while emitting exact concepts?
 **Status:** the code bpb arm is done (`RESULTS-1H.md`): 1.652 mean
 charged bpb (two seeds) vs 1.694, parity gate met, strong 0.10 gate
 missed. Generation and zero-shot pack swap fail (`RESULTS-GATES.md`).
-Scale, text, and a head-fit adaptation remain open.
+The **text control fails** (`RESULTS-TEXT.md`): at ~20M params the 512
+pointer is 1.984 charged bpb vs 1.827 for the byte trunk on the same
+enwik8 split; the equal-FLOPs interpolation is 1.854, so the miss is
++0.128 equal-param and +0.100 equal-FLOPs. The claim narrows to code
+and structured data. A head-fit adaptation remains open.
 
 **Arms** (same corpus, same split, seed 0):
 
@@ -411,10 +415,13 @@ at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`).
 events wins on sequential depth, pack size, and adaptation; generation
 quality improves with holes or a constrained decode.
 
-**Unproven.** bpb parity at scale, especially natural text; generation
+**Unproven.** bpb parity on code at scale; generation
 quality at 5.2M/20M (2/32 parse); zero-shot pack swap (repo pack 3.513
 vs 1.997); the LoRA comparison for G5; holes at scale; induction that
 lowers held-out DL.
+**Falsified.** bpb parity on natural text at ~20M: the 512 pointer is
+1.984 charged vs 1.827 for the byte trunk (`RESULTS-TEXT.md`). The
+unified equal-quality claim is narrowed to code and structured data.
 
 **Out of scope.** Frontier general-model quality on one 3080. A claim
 that this beats GPT-scale models. Compression ratio as the product.
@@ -453,7 +460,10 @@ difference cheaply.
    ~90 s. LoRA r8 at the same time reaches repo 2.264 and code 1.573.
    Zero-shot still fails.
 3. **Days:** scale to 20M, add the text control, train a second byte
-   baseline seed. This decides the remaining strong claim.
+   baseline seed. The text control is **done and negative**
+   (`RESULTS-TEXT.md`); the claim narrows to code and structured data.
+   Still open: a code 20M matched pair, a second code-baseline seed, and
+   a head-fit adaptation.
 4. **Weeks:** holes and librarian only if the generation and adaptation
    gates pass. No phase starts before its predecessor passes.
 
@@ -487,4 +497,5 @@ difference cheaply.
 - `cml/reports/POINTER-TOPK-a512-s8000.md` — the trained 512 pointer.
 - `cml/reports/POINTER-CODEC-a512.md` — exact codec, T12 gate.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
+- `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.
 - `cml/reports/TPACK-SCORE-CROSS.md` — cross-project install miss.

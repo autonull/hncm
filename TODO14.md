@@ -1,17 +1,20 @@
 # TODO14 — the installed-pack pointer policy
 
-Status: 2026-11-29. Milestone ledger, not the goal. The goal is
+Status: 2026-11-30. Milestone ledger, not the goal. The goal is
 `colib/README.md`; this file serves it. `TODO13.md` is the record of
 T1-T11. T12 shipped: the 512 pointer codec is an organ of the L0
 realizer. The event-fill LM is retired. The product is the raw-byte
-content pointer over an installed, trained pack.
+content pointer over an installed, trained pack. E0 text control is
+DONE and negative; the claim narrows to code and structured data
+(`colib/RESULTS-TEXT.md`).
 
 ## 0. Fresh context
 
 - `114 passed`; run `cd cml && uv run pytest tests` before touching code.
-- Read, in order: this file; `reports/POINTER-TOPK.md`;
-  `reports/POINTER-TOPK-a512-s8000.md`; `reports/CONCEPT-POLICY.md`;
-  `cml/pointer.py`, `cml/codec.py`, `cml/tpack.py`, `cml/mcp_server.py`.
+- Read, in order: `colib/README.md` (the goal); this file;
+  `colib/RESULTS-1H.md`; `colib/RESULTS-TEXT.md`;
+  `reports/POINTER-CODEC-a512.md`; `cml/pointer.py`, `cml/codec.py`,
+  `cml/tpack.py`, `cml/mcp_server.py`.
 - The 512 run is local: `runs/concept-pointer-code-a512-s8000/`
   (`runs/` is gitignored). The committed report holds the numbers.
 - The event-fill LM's 0.118 byte-weighted top-4 is a representation
@@ -83,7 +86,22 @@ raw bytes -> greedy parse against the installed 512-unit pack
      copy, 1.7334 B/decision (1.733 at 3 dp).
    - Report: `reports/POINTER-CODEC-a512.md`.
    - Do not retrain; the run is `runs/concept-pointer-code-a512-s8000`.
-2. **T13 — repo holdout. COMPONENT TEST, after E0.**
+2. **E0 — parity at equal scale. DECISIVE, in progress.**
+   - The goal is `colib/README.md` §7. The code bpb arm is done:
+     q512 at 1.573 charged bpb mean (two seeds) vs 1.694, strong
+     −0.10 gate passed; generation and zero-shot install fail.
+   - **Text control: DONE (2026-11-30), FAIL.** On enwik8's first
+     10 MB at ~20M params the 512 pointer is 1.984 charged bpb vs
+     1.827 for the byte trunk; the equal-FLOPs interpolation is 1.854
+     (+0.128 equal-param, +0.100 equal-FLOPs). Full 1 MB round-trip
+     exact at 0.730 copy. Report: `colib/RESULTS-TEXT.md`.
+   - **Decision:** the equal-quality claim narrows to code and
+     structured data. The +0.100 miss is not "more than 0.10", so the
+     kill rule is not triggered; a second scale point would decide it.
+   - **Remaining E0 work:** a code 20M matched pair (pointer and byte
+     trunk on the same 7.24 MB / 756 KB split), a second code-baseline
+     seed, and a head-fit adaptation. T13 stays parked until E0 closes.
+3. **T13 — repo holdout. COMPONENT TEST, after E0.**
    - This is a data point for CoLib, not the product goal; see
      `colib/README.md` §7.
    - Fit a 512-unit pack on the repo train with the 512 recipe (8k
@@ -98,15 +116,15 @@ raw bytes -> greedy parse against the installed 512-unit pack
      writes `reports/POINTER-REPO.md`; the gate must be reproducible.
    - Do not install the code-corpus pack on the repo; RD1b shows that
      cross-project install misses.  Fit the repo pack.
-3. **T12b — 1,024 pack. PAID OPTION, after T13.**
+4. **T12b — 1,024 pack. PAID OPTION, after T13.**
    - One 8k-step run with the same recipe (`active=1024`, d256 l6,
      ngram joint).
    - Gate: copy fraction > 0.620 and B/decision <= 1.7334; else keep 512.
    - Not a sweep.
-4. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
+5. **T7 — copy gate. SECONDARY.**  The `COPY-LM-JOINT` gate is 0.386
    coverage at 100% precision and 1.56x.  It cuts checks; it does not
    move the copy fraction.  Run only after T13.
-5. **Closed — do not rerun.**  T9a/T9b (event fill pointer; negative),
+6. **Closed — do not rerun.**  T9a/T9b (event fill pointer; negative),
    T5 (MCP/patch/resume), RD1b (cross-project install; +0.091 miss),
    T8/T10 (arity-n and policy record), T3 (compression; retired).
 
@@ -119,6 +137,9 @@ uv run cml pointer-codec roundtrip --run concept-pointer-code-a512-s8000 \
   --min-copy 0.617 --max-bpd 1.734
 uv run cml pointer-topk --run concept-pointer-code-p5m-s8000
 uv run cml pointer-topk --run concept-pointer-code-a512-s8000
+uv run cml train --units codec --corpus enwik8_10m --model pointer \
+  --params 20000000 --active 512 --steps 6000 --concept-seq 256 --batch 32
+uv run cml base --params 10000000 --steps 6000 --corpus enwik8_10m
 ```
 
 The 512 training recipe (8k steps, ~4.5 min GPU; the saved run):
@@ -159,6 +180,8 @@ PY
 | milestone | screen | confidence | if it fails |
 |---|---|---|---|
 | T12 ship 512 (DONE) | exact round-trip; 0.620 copy; 1.7334 B/decision | high | codec wiring bug |
+| E0 text control (DONE, FAIL) | charged bpb <= baseline + 0.03 at 20M on enwik8 | high | narrow to structured data |
+| E0 code 20M pair | code gate holds at scale | medium | claim stays at 5M |
 | T13 repo 512 | >=0.60 copy at <=2.0 on the repo holdout | medium | complete policy stays |
 | T12b 1,024 | copy >0.620 at <=1.7334 | low-medium | keep 512 |
 | north star | 0.75+ copy at <=2.0 | low-medium | needs a 2,048 pack + selector |
@@ -184,3 +207,7 @@ PY
 - `reports/EVENT-LM.md`: retired event-fill path.
 - `reports/TPACK-SCORE-CROSS.md`: RD1b cross-project miss.
 - `reports/CONCEPT-POLICY.md`: complete policy, 0.655 / 2.63.
+- `colib/RESULTS-TEXT.md`: E0 text control, 1.984 charged vs 1.827.
+- `runs/concept-pointer-enwik8_10m-p20m-s6000/` and
+  `runs/base-byte-10m-s0/`, `runs/base-byte-20m-s0/`: local text
+  models and metrics (gitignored).

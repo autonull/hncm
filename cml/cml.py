@@ -1772,7 +1772,9 @@ def _write_concept_report() -> Path:
     """One table for every concept LM run; H1 verdict uses the best pointer."""
     rows = []
     for path in sorted(RUNS.glob("concept-*/metrics.json")):
-        rows.append(json.loads(path.read_text()))
+        m = json.loads(path.read_text())
+        if m.get("corpus") == "code" and "bits_per_byte" in m and "shared_bpb" in m:
+            rows.append(m)
     lines = [
         "# Concept LM (M1)",
         "",
@@ -4943,9 +4945,26 @@ def shakespeare_corpus() -> CodeCorpus:
     )
 
 
+def enwik8_corpus() -> CodeCorpus:
+    """The first 10 MB of enwik8; a 9 MB / 1 MB contiguous split."""
+    raw = (CACHE / "enwik8").read_bytes()[:10_000_000]
+    cut = len(raw) * 9 // 10
+    return CodeCorpus(
+        raw,
+        raw[:cut],
+        raw[cut:],
+        (("enwik8", 0, len(raw)),),
+        cut,
+        hashlib.sha256(raw).hexdigest(),
+        hashlib.sha256(raw[:cut]).hexdigest(),
+    )
+
+
 def text_corpus(name: str) -> CodeCorpus:
     if name == "shakespeare":
         return shakespeare_corpus()
+    if name == "enwik8_10m":
+        return enwik8_corpus()
     raise SystemExit(f"corpus: unknown text corpus {name}")
 
 
@@ -8756,9 +8775,13 @@ def recorded_report() -> int:
 
 def _pointer_test(metrics: dict) -> bytes:
     """The held-out slice that the run measured; refuse a different corpus."""
-    corpus = code_corpus()
-    if corpus.sha != metrics["corpus_sha"]:
-        corpus = code_scale_corpus(metrics["train_bytes"] + metrics["test_bytes"])
+    for corpus in (code_corpus(), shakespeare_corpus(), enwik8_corpus()):
+        if (
+            corpus.sha == metrics["corpus_sha"]
+            and corpus.train_sha == metrics["train_sha"]
+        ):
+            return corpus.test[: metrics["test_bytes"]]
+    corpus = code_scale_corpus(metrics["train_bytes"] + metrics["test_bytes"])
     if corpus.train_sha != metrics["train_sha"]:
         raise SystemExit("pointer: corpus train sha mismatch")
     return corpus.test[: metrics["test_bytes"]]
@@ -9862,8 +9885,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     if a.cmd == "train":
         if a.units == "codec":
-            if a.corpus not in ("code", "shakespeare"):
-                raise SystemExit("train: --units codec needs code or shakespeare")
             return train_concept(
                 a.corpus,
                 a.model,
