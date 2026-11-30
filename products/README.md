@@ -3,6 +3,8 @@
 Each product is self-contained: its own README explains what it is, how to
 run it, what it costs, and what it does not do. Products share utilities
 under `cml/` (the codec, the trunk and the CLI) but not documentation.
+The CoLib pointer products additionally need a trained run; the numbers in
+their READMEs come from the local artifacts named in `colib/*.md`.
 
 | product | directory | one line |
 |---|---|---|
@@ -17,3 +19,18 @@ under `cml/` (the codec, the trunk and the CLI) but not documentation.
 | pack-doctor | [`pack-doctor/`](pack-doctor/README.md) | rank spans by net bits at the measured bpb |
 | copy-lm | [`copy-lm/`](copy-lm/README.md) | byte LM with an exact copy head (research prototype) |
 | template-pack | [`template-pack/`](template-pack/README.md) | exact templates, fills, provenance, search; audit, not compression |
+
+### CoLib pointer products
+
+The research line's shipped surfaces. They need a local run
+(`runs/` is gitignored); the recipes are in `TODO14.md` §5. The full
+ledger is `colib/PRODUCTS.md`; the analysis is `colib/HARVEST.md`.
+
+| product | directory | one line |
+|---|---|---|
+| pointer-codec | [`pointer-codec/`](pointer-codec/README.md) | exact span codec over an installed pack; audit, not compression |
+| pointer-provenance | [`pointer-provenance/`](pointer-provenance/README.md) | every emitted byte `copy@offset` or `~neural` |
+| pointer-complete | [`pointer-complete/`](pointer-complete/README.md) | sound completion; 20/20 statements after a 102 s fit |
+| pointer-adapt | [`pointer-adapt/`](pointer-adapt/README.md) | 34 s domain fit, target −21% payload bpb |
+| pointer-novelty | [`pointer-novelty/`](pointer-novelty/README.md) | exact payload cost, 4.11 vs 1.59–1.81 OOD |
+| pointer-pack | [`pointer-pack/`](pointer-pack/README.md) | pack edits as data; retired ids never parse |

@@ -208,6 +208,9 @@ exact. One seed, one pack. Calibration is reported, not assumed.
 **Claim:** MDL accounting turned into epistemics; a relative cost, not
 a probability. `RESULTS-NOVELTY.md`.
 
+The product sheets are mirrored in `products/` (one directory per
+surface). This file stays the ledger of gates and claims.
+
 ## P9 — Benchmark and paper
 
 **Status:** planned. **Gate:** E3.
