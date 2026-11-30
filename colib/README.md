@@ -237,7 +237,7 @@ harvest order are in `PRODUCTS.md`.
 | P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
 | P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
-| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | prototype: 4/4 valid prefixes at T=0.8, 10–537 B | valid prefix by construction; full program unproven |
+| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | prototype: `pointer.complete`, sound | every accepted program parses; 0-1/20 reach 32+ B |
 | P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
@@ -436,7 +436,9 @@ provenance product; a small cortex over events wins on sequential
 depth, pack size, and adaptation; generation quality improves with
 holes or a constrained decode.
 
-**Unproven.** generation quality at 5.2M/20M (2/32 parse); zero-shot
+**Unproven.** a complete generated program (free 0/32; oracle 0-1/20
+at 32+ B; `RESULTS-COMPLETE.md`); generation quality at 5.2M/20M;
+zero-shot
 pack swap (repo pack 3.513 vs 1.997); the LoRA comparison for G5; holes
 at scale; induction that lowers held-out DL.
 **Falsified.** bpb parity at 20M. On code the 512 pointer is 1.673
