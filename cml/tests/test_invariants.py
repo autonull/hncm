@@ -629,6 +629,14 @@ def test_pointer_verify_and_pack_ops() -> None:
     assert diff["retired"] == [1, 2] and diff["added"] == []
 
 
+def test_strip_docstrings() -> None:
+    src = b'"""Module."""\n\ndef f(x):\n    """Doc."""\n    return x\n'
+    got = cml._strip_docstrings(src)
+    assert b"Doc" not in got and b"Module" not in got
+    assert b"return x" in got
+    assert cml._strip_docstrings(b"def (") == b""
+
+
 def test_pointer_extendable_prefixes() -> None:
     import pointer
 

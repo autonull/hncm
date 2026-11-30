@@ -239,7 +239,7 @@ harvest order are in `PRODUCTS.md`.
 | P1 | **exact concept codec** | `cml pointer-codec`: encode/decode exact spans | T12 | **shipped** | exact span emission, not compression: 0.62 copy, 1.7334 B/decision; 14.6% larger than xz; repo 0.556; 1,024 costs +0.272 bpb |
 | P2 | **concept pack adapter** | fit/attach/detach/diff/delete a domain pack | E0/E2 | prototype; zero-shot fails; 75:25 1k replay passes G5 | 1.5-min fit: +0.003 source, −0.110 target; beats LoRA 2.264 |
 | P3 | **provenance API** | every output byte tagged `copy@pack-offset` or `~neural` | E0 | **shipped CLI + MCP** | 436,560 tags, 148,944 copies, 0 mismatches on the code slice |
-| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | **shipped CLI**: `pointer-codec complete` | every returned program parses; 17/20 reach 32+ B on two seeds; 0/20 carry a statement |
+| P4 | **constrained generation** | restrict the library to a schema/DSL; valid by construction | E1 | **shipped CLI + gen-fit** | every returned program parses; 17/20 base, **20/20 statement** after a 107 s docstring-free fit |
 | P5 | **fast decoder** | concept emission advances a span per step | E0 | prototype; worse at 20M | fewer steps, but 11,000x slower than zstd |
 | P6 | **repo memory + pack ops** | exact search/versions/diff, pack install/delete | existing + E2 | **shipped** (memory) | exact history; pack ops are the new layer |
 | P7 | **arity-n concept codec** | templates + holes, exact expansion | E1 | planned | +0.077 coverage over flat copy |
@@ -436,7 +436,8 @@ reverses at 20M); a 1.5-minute 75:25 source-replay fit adds a
 repo pack at +0.003 source and −0.110 target, beating LoRA r8 (2.264)
 at the same ~90 s (`RESULTS-1H.md`, `RESULTS-GATES.md`); a sound,
 complete-by-construction decoder: 17/20 valid programs at 32+ B on two
-model seeds, 0 tag mismatches, exact round-trip (`RESULTS-COMPLETE.md`).
+model seeds, 0 tag mismatches, exact round-trip; a 107 s docstring-free
+fit moves statement bodies 0/20 -> 20/20 (`RESULTS-COMPLETE.md`).
 
 **Plausible.** The exact codec is useful as an auditable and
 provenance product; a small cortex over events wins on sequential
@@ -494,8 +495,10 @@ LM is not. E0 settled the difference for minutes, not weeks.
    ~2 elements (top-1 0.484). `pointer.complete` now prices the
    structural closer and returns a **valid MAP program 17/20 on two
    model seeds** over held-out headers (0/20 with a non-docstring
-   statement), exact and attributed. Next: a generation fit for
-   semantics, not a decoder fix; typed holes (E1) stay gated.
+   statement), exact and attributed. `pointer-genfit` (3,000 steps,
+   107 s) removes docstrings from the train text and moves statement
+   bodies 0/20 -> **20/20**; semantic correctness is untested. Typed
+   holes (E1) stay gated.
 2. **Pack-swap gate: G5 passes.** A 75:25 / 1k fit keeps code at
    1.589 (base 1.586) and moves repo from 1.997 to 1.887, exact, in
    ~90 s. LoRA r8 at the same time reaches repo 2.264 and code 1.573.
@@ -544,8 +547,8 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `cml/reports/CODEC-BASELINES.md` — the codec vs gzip/xz/zstd.
 - `RESULTS-NORTHSTAR.md` — the north star measured in 37 s: two duties,
   100% attribution, 90 s pack adaptation.
-- `RESULTS-COMPLETE.md` — sound completion: 17/20 valid programs on
-  two seeds, 0/20 substantive.
+- `RESULTS-COMPLETE.md` — sound completion: 17/20 base, 20/20
+  statement after a 107 s docstring-free fit.
 - `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.

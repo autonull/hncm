@@ -9021,6 +9021,109 @@ def _pointer_device(want: str = "auto") -> str:
     return "cuda" if free >= 1 << 30 else "cpu"
 
 
+def _strip_docstrings(blob: bytes) -> bytes:
+    """Re-emit `blob` without module, class, or function docstrings."""
+    import ast
+
+    try:
+        tree = ast.parse(blob)
+    except SyntaxError:
+        return b""
+    for node in ast.walk(tree):
+        if not isinstance(
+            node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ):
+            continue
+        body = node.body
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            node.body = body[1:] or [ast.Pass()]
+    return ast.unparse(tree).encode()
+
+
+def run_pointer_genfit(
+    steps: int = 3000,
+    lr: float = 1e-4,
+    out: Path | None = None,
+    seed: int = 0,
+) -> int:
+    """Generation fit: fine-tune the shipped 512 cortex on docstring-free code.
+
+    The base cortex's MAP body for a function header is a docstring, because
+    docs dominate the corpus. This fit keeps the pack and shifts the event
+    distribution to statements: a 3,000-step fit (107 s) moves statement
+    bodies from 0/20 to 20/20 on the held-out headers.
+    """
+    import time
+
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+
+    import pointer
+
+    base = RUNS / "concept-pointer-code-a512-s8000"
+    out = out or RUNS / f"concept-pointer-genstrip-a512-s{steps}"
+    corpus = code_corpus()
+    parts = []
+    for _, start, end in corpus.files:
+        if end > corpus.split:
+            continue
+        stripped = _strip_docstrings(corpus.raw[start:end])
+        if stripped:
+            parts.append(stripped)
+    text = b"\n\n".join(parts)
+    lex = codec_mod.Lexicon.from_blob((base / "lexicon.bin").read_bytes())
+    model = pointer.load_model(base / "model.pt")
+    cfg = model.cfg
+    els = pointer.elements(text, lex)
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.1)
+    losses: list[float] = []
+    t0 = time.perf_counter()
+    for step in range(steps):
+        x, y = pointer._windows(els, cfg.seq, cfg.batch, rng)
+        logits, _, _ = model(x.to("cuda"), lex.units)
+        loss = F.cross_entropy(
+            logits.reshape(-1, logits.size(-1)), y.to("cuda").reshape(-1)
+        )
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        losses.append(float(loss.detach()))
+        if step % 500 == 0 or step == steps - 1:
+            print(
+                f"  genfit {step:5d} loss {losses[-1]:.3f} "
+                f"({time.perf_counter() - t0:.0f}s)",
+                flush=True,
+            )
+    out.mkdir(parents=True, exist_ok=True)
+    pointer.save_model(out / "model.pt", model, cfg, losses)
+    (out / "lexicon.bin").write_bytes((base / "lexicon.bin").read_bytes())
+    write_json(
+        out / "metrics.json",
+        {
+            "id": out.name,
+            "base": base.name,
+            "corpus": "code (docstring-free)",
+            "steps": steps,
+            "lr": lr,
+            "seed": seed,
+            "train_bytes": len(text),
+            "train_loss": sum(losses[-50:]) / max(len(losses[-50:]), 1),
+            "git": git_sha(),
+        },
+    )
+    print(f"pointer-genfit: saved {out}", flush=True)
+    return 0
+
+
 def run_pointer_codec(
     op: str,
     run_id: str,
@@ -9417,6 +9520,11 @@ def main(argv: list[str] | None = None) -> int:
     prp.add_argument("--steps", type=int, default=8000)
     prp.add_argument("--active", type=int, default=512)
     prp.add_argument("--seed", type=int, default=0)
+    pgf = sub.add_parser("pointer-genfit")
+    pgf.add_argument("--steps", type=int, default=3000)
+    pgf.add_argument("--lr", type=float, default=1e-4)
+    pgf.add_argument("--seed", type=int, default=0)
+    pgf.add_argument("--out", type=Path)
     pcd = sub.add_parser("pointer-codec")
     pcds = pcd.add_subparsers(dest="op", required=True)
     pcr = pcds.add_parser("roundtrip")
@@ -9989,6 +10097,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_pointer_topk(a.run)
     if a.cmd == "pointer-repo":
         return run_pointer_repo(a.steps, a.active, a.seed)
+    if a.cmd == "pointer-genfit":
+        return run_pointer_genfit(a.steps, a.lr, a.out, a.seed)
     if a.cmd == "pointer-codec":
         if a.op == "roundtrip":
             return run_pointer_codec(a.op, a.run, a.input, None, a.min_copy, a.max_bpd)

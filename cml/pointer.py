@@ -1292,6 +1292,11 @@ def _close(
     return (sc, program) if _parses(program) else None
 
 
+def _rank(score: float, n: int) -> float:
+    """Length-normalised log-probability per emitted byte."""
+    return score / max(n, 1)
+
+
 def complete(
     pc: PointerCodec,
     prompt: bytes | None = None,
@@ -1303,12 +1308,14 @@ def complete(
     min_emit: int = 32,
     width: int = 6,
 ) -> dict:
-    """Constrained decode: the highest-scoring complete program, or a refusal.
+    """Constrained decode: the best complete program, or a refusal.
 
     A beam of prefixes keeps the model's top-k units and bytes. At every
     node the model prices the minimal structural closer (quotes and
     brackets); the closer is emitted only if the whole program parses.
-    Every returned program re-parses, so the result is sound. The MAP
+    Every returned program re-parses, so the result is sound. Programs
+    are ranked by model log-probability per emitted byte, not by the raw
+    sum: a raw sum always prefers the shortest docstring. The best
     program is returned; a refusal is explicit. Every byte is tagged.
     """
     prompt = prompt or b""
@@ -1335,8 +1342,9 @@ def complete(
         for score, cache, h, pos, out in beams:
             done = _close(pc, cache, h, pos, out, _closers(bytes(out)), score)
             if done is not None and len(done[1]) - len(prompt) >= min_emit:
-                if best is None or done[0] > best[0]:
-                    best = done
+                rank = _rank(done[0], len(done[1]) - len(prompt))
+                if best is None or rank > best[0]:
+                    best = (rank, done[1])
             if pos >= pc.seq:
                 continue
             if h is None:
@@ -1366,15 +1374,16 @@ def complete(
                     continue
                 child = score + float(np.log(max(p[sym], 1e-12)))
                 if _parses(bytes(out2)) and len(out2) - len(prompt) >= min_emit:
-                    if best is None or child > best[0]:
-                        best = (child, bytes(out2))
+                    rank = _rank(child, len(out2) - len(prompt))
+                    if best is None or rank > best[0]:
+                        best = (rank, bytes(out2))
                     continue
                 cache2 = [KV(kv.k.clone(), kv.v.clone()) for kv in cache]
                 h2 = pc._feed(cache2, elem, pos)
                 nxt.append((child, cache2, h2, pos + 1, out2))
         if not nxt:
             break
-        nxt.sort(key=lambda row: -row[0])
+        nxt.sort(key=lambda row: -_rank(row[0], len(row[4]) - len(prompt)))
         seen: set[bytes] = set()
         beams = []
         for row in nxt:

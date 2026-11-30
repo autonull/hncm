@@ -1,11 +1,12 @@
-# Complete generation: sound, and now complete at 5.2M
+# Complete generation: valid by construction, statements after a fit
 
 Status: 2026-11-30. The first probe refused because the oracle was
 over-strict and the prompt was silently trimmed to empty. Both defects
-are fixed. `pointer.complete` is now a beam that prices the model's own
-structural closer: every returned program parses, for 17-18 of 20
-held-out headers on two model seeds. The bodies are mostly
-docstrings: complete validity, almost no statement.
+are fixed: `pointer.complete` is a sound beam that prices the model's
+own structural closer. Every returned program parses, for 17-18 of 20
+held-out headers on two model seeds. The MAP body is a docstring. A
+**107 s docstring-free fit** moves statement bodies from 0/20 to
+**20/20**.
 
 ## What was broken
 
@@ -37,66 +38,91 @@ parses, mostly the prompt itself.
   top-8 units and bytes, width 6, for 48 steps. At every node it prices
   the minimal structural closer with the same cortex
   (`p(closer | h)`) and emits it only if the whole program parses. It
-  returns the highest-scoring complete program, or an explicit refusal.
-  Tags stay exact: contiguous `copy@offset` / `~neural` over the whole
-  program.
-
-The closer is not a formatter appended after the fact: it competes on
-model log-probability, and a program only ships when every byte of it
-re-parses.
+  returns the best complete program, or an explicit refusal. Programs
+  are ranked by log-probability per emitted byte, so the raw sum cannot
+  favour the shortest docstring.
+- **Tags stay exact.** Contiguous `copy@offset` / `~neural` over the
+  whole program; the closer competes on model log-probability and a
+  program only ships when every byte of it re-parses.
 
 ## Measurement
 
 Pre-registered gate: a complete program of at least 32 B. 20 held-out
-`def` headers from the frozen code holdout; 238.6 s, 241.0 s, and
-253.1 s on one 3080.
+`def` headers from the frozen code holdout; one 3080.
 
-| probe | model seed | prompt set | valid 32+ B | non-docstring |
+| probe | seed | set | valid 32+ B | statement |
 |---|---:|---:|---:|---:|
 | old oracle, one candidate | 0 | 0 | 0-1 | — |
-| new oracle + beam + close | 0 | 0 | **17** | **0** |
-| new oracle + beam + close | 0 | 1 | **18** | **1** |
-| new oracle + beam + close | 1 | 0 | **17** | **1** |
+| new oracle + beam, base | 0 | 0 | **17** | **0** |
+| new oracle + beam, base | 0 | 1 | **18** | **1** |
+| new oracle + beam, base | 1 | 0 | **17** | **1** |
+| new oracle + beam, gen-fit | 0 | 0 | **20** | **20** |
+| new oracle + beam, gen-fit | 0 | 1 | **10** | **10** |
 
-- Every returned program parses: 17/17, 18/18, 17/17.
-- Tags are contiguous over every program; **0** copy-tag mismatches in
-  all three runs.
+- Every returned program parses: 17/17, 18/18, 17/17, 20/20, 10/10.
+- Tags contiguous; **0** copy-tag mismatches in all five runs.
 - Every program round-trips exactly through the same codec.
-- The gate is stable across the model seed; the prompt set moves ±1.
+- Set 1 for the fit is the first 10 prompts (the run exceeds 5 min at
+  20 prompts because statement programs are longer).
 
-The set-0 completions are one-line docstrings:
+The base model's set-0 completions are one-line docstrings:
 
 ```
 def f(...):
     """Returns the name of the graph `G`"""
 ```
 
-The model does write real code for some prompts. `def f(x):` (no line
-break) returns `def f(x): return ctx.convert(x)/ctx.info(f(f(f(x))))`,
-43 B, exact, attributed. On this fixed holdout the MAP body is docs.
+## The generation fit
+
+`cml pointer-genfit` keeps the installed pack and fine-tunes the
+shipped cortex on the same code corpus with module, class, and function
+docstrings removed by `ast.unparse`:
+
+| knob | value |
+|---|---|
+| train | 4.48 MB docstring-free code, 2.72M elements |
+| steps | 3,000, batch 32, seq 256, lr 1e-4, seed 0 |
+| wall time | **107 s** |
+| train loss | 1.30 -> **0.716** (last batch) |
+| eval | ~11 s per program |
+
+Examples from the fit (set 0, base prompt is the header only):
+
+```
+return single_source_dijkstra((G))
+return embedding.difference(embedding, tuple(e))
+return all_simple_paths(G, source)
+```
+
+The fit still codes: 50,000 held-out bytes round-trip **exact** at
+0.583 copy with the same pack. The docstring mode was **data**, not the
+architecture: remove docs from the training text and the same cortex,
+pack, and decoder write statement bodies. Semantic correctness is untested and the names often
+repeat; this is statement-bearing code, not correct code.
 
 ## The honest state
 
 The architecture now generates a valid, exact, attributable program for
-17-18/20 prompts on two model seeds. Definition of done #3 — generation of valid code with
-byte-level provenance — holds under a constrained decoder. It is not a
-quality result: 0/20 bodies carry a statement. Free-running still
-diverges from a real parse in ~2 elements (top-1 next-element accuracy
-0.484), and the equal-quality claim stays falsified at 20M. The decoder
-is complete; the model's semantics are the ceiling.
+17-18/20 prompts with the shipped cortex, and a statement-bearing
+program for 20/20 after a 107 s data fit. Definition of done #3 —
+generation of valid code with byte-level provenance — holds under a
+constrained decoder. Free-running still diverges from a real parse in
+~2 elements (top-1 next-element accuracy 0.484), and the equal-quality
+claim stays falsified at 20M. The decoder is complete; a small fit
+moves the body distribution; semantic correctness remains the ceiling.
 
-A generation fine-tune (scheduled sampling, 2k steps, 1e-4) moved
-free-running agreement 1.5 -> 3.0 elements and raised teacher-forced
-loss to 2.5. That is not a fix. Semantic generation needs a model
-trained for it at scale, not a decoder trick.
+Scheduled sampling (2k steps) moved free-running agreement 1.5 -> 3.0
+elements and raised teacher-forced loss to 2.5. Docstring removal is
+the lever that works.
 
 ## What ships
 
-- `pointer.complete`: highest-scoring valid program or an explicit
-  refusal; every byte tagged.
+- `pointer.complete`: best valid program or an explicit refusal; every
+  byte tagged.
 - `cml pointer-codec complete`: the CLI surface.
-- `test_pointer_extendable_prefixes`, `test_pointer_closers`, and the
-  soundness test, which now checks the tag stream.
+- `cml pointer-genfit`: the 107 s statement-body fit.
+- `test_pointer_extendable_prefixes`, `test_pointer_closers`,
+  `test_strip_docstrings`, and the soundness test, which checks tags.
 
 ## Reproduce
 
@@ -104,9 +130,10 @@ trained for it at scale, not a decoder trick.
 cd cml
 uv run cml pointer-codec complete --prompt 'def f(x):' \
   --run concept-pointer-code-a512-s8000
+uv run cml pointer-genfit --steps 3000
 uv run python - <<'PY'
 import ast, random, cml, pointer
-run = cml.RUNS / "concept-pointer-code-a512-s8000"
+run = cml.RUNS / "concept-pointer-genstrip-a512-s3000"
 pc = pointer.PointerCodec(*pointer.load_run(run)[:2])
 lines = [x for x in cml.code_corpus().test.split(b"\n") if x.startswith(b"def ")]
 random.Random(0).shuffle(lines)

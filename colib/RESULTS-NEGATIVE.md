@@ -45,8 +45,10 @@ A head-only fit recovers to 2.407; still worse. Report:
 
 ## 4. Generation quality — falsified at 5–20M
 
-Free sampling parses 2/32. A parser-guarded decode returns a valid
-prefix 4/4 at T=0.8, 10–537 B. Report: `RESULTS-GATES.md`.
+Free sampling parses 2/32. `pointer.complete` returns a valid program
+for 17/20 held-out headers, 0-1/20 with a statement; `pointer-genfit`
+(3,000 steps, 107 s) reaches 20/20 statement bodies.
+Reports: `RESULTS-COMPLETE.md`, `RESULTS-GATES.md`.
 
 **Conclusion:** the cortex is a teacher-forced codec, not a valid-code
 generator, at this scale.
