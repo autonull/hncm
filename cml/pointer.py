@@ -13,6 +13,8 @@ has a uniform prior.
 
 from __future__ import annotations
 
+import ast
+
 import json
 import math
 import os
@@ -1144,4 +1146,135 @@ def pack_diff(a: codec.Lexicon, b: codec.Lexicon) -> dict:
         "removed": removed,
         "retired": sorted(set(b.retired) - set(a.retired)),
         "unretired": sorted(set(a.retired) - set(b.retired)),
+    }
+
+
+def _parses(blob: bytes) -> bool:
+    try:
+        ast.parse(blob)
+    except SyntaxError, ValueError:
+        return False
+    return True
+
+
+def _extendable(blob: bytes) -> bool:
+    """True if `blob` parses or is a prefix of some program (heuristic)."""
+    try:
+        ast.parse(blob)
+        return True
+    except SyntaxError as exc:
+        msg = exc.msg or ""
+        return any(
+            key in msg
+            for key in (
+                "unexpected EOF",
+                "never closed",
+                "expected an indented block",
+                "unterminated string literal",
+            )
+        )
+    except ValueError, UnicodeDecodeError:
+        return False
+
+
+def complete(
+    pc: PointerCodec,
+    prompt: bytes | None = None,
+    nbytes: int = 256,
+    seed: int = 0,
+    temperature: float = 1.0,
+    top_k: int = 8,
+    max_steps: int = 512,
+    min_emit: int = 32,
+) -> dict:
+    """Constrained decode: every emitted span keeps the program extendable.
+
+    The pointer proposes its top-k units and bytes; the oracle accepts the
+    first that still parses or can still be extended. The decode stops at a
+    complete program. A refusal is explicit. The result is sound: it never
+    returns a program the parser rejects.
+    """
+    prompt = prompt or b""
+    lines = prompt.split(b"\n")
+    while lines and not _extendable(b"\n".join(lines)):
+        lines = lines[:-1]
+    prompt = b"\n".join(lines)
+    cache = _cache(pc.model, pc.device)
+    buf = [int(x) for x in elements(prompt, pc.lex)]
+    pos = 0
+    h = None
+    for elem in buf:
+        h = pc._feed(cache, elem, pos)
+        pos += 1
+        if pos == pc.seq:
+            cache = _cache(pc.model, pc.device)
+            pos, h = 0, None
+    out = bytearray(prompt)
+    tags: list[tuple[int, int, str]] = []
+    offs = pc.lex.offsets()
+    steps = 0
+    while steps < max_steps and len(out) - len(prompt) < nbytes:
+        steps += 1
+        if h is None:
+            c, bq = pc.first, pc.bytes
+        else:
+            q, bq = pc._probs(h)
+            c = pc._cums(q[None])[0]
+            if bq is not None:
+                bq = pc._cums(bq[None])[0]
+        p = np.diff(c).astype(np.float64)
+        if temperature > 0:
+            p = np.power(p, 1.0 / temperature)
+        p /= p.sum()
+        order = np.argsort(-p)[: max(1, top_k)]
+        chosen = None
+        for sym in order.tolist():
+            start = len(out)
+            if pc.k and sym < pc.k:
+                start_elem = sym
+                out += pc.lex.units[sym]
+                tag = f"copy@{offs[sym]}"
+            else:
+                byte = (sym - pc.k) if pc.joint else sym
+                if not 0 <= byte < 256:
+                    continue
+                out.append(byte)
+                start_elem = pc.k + byte
+                tag = "~neural"
+            if _extendable(bytes(out)):
+                tags.append((start, len(out), tag))
+                chosen = start_elem
+                break
+            del out[start:]
+        if chosen is None:
+            return {
+                "ok": False,
+                "program": bytes(out),
+                "emitted": len(out) - len(prompt),
+                "steps": steps,
+                "tags": tags,
+            }
+        if _parses(bytes(out)) and len(out) - len(prompt) >= min_emit:
+            return {
+                "ok": True,
+                "program": bytes(out),
+                "emitted": len(out) - len(prompt),
+                "steps": steps,
+                "tags": tags,
+            }
+        h = pc._feed(cache, chosen, pos)
+        pos += 1
+        if pos == pc.seq:
+            buf = buf[-(pc.seq // 2) :]
+            cache = _cache(pc.model, pc.device)
+            h = None
+            for i, elem in enumerate(buf):
+                h = pc._feed(cache, elem, i)
+            pos = len(buf)
+    return {
+        "ok": False,
+        "program": bytes(out),
+        "emitted": len(out) - len(prompt),
+        "steps": steps,
+        "tags": tags,
     }

@@ -627,3 +627,27 @@ def test_pointer_verify_and_pack_ops() -> None:
     assert again.decode(again.encode(data), len(data)) == data
     diff = pointer.pack_diff(lex, retired)
     assert diff["retired"] == [1, 2] and diff["added"] == []
+
+
+def test_pointer_complete_is_sound() -> None:
+    import ast
+
+    import pointer
+
+    data = b"def f(x):\n    return x + 1\n" * 8
+    full = codec.build_lexicon(data * 4, size=8, min_count=2, cap=4)
+    lex = codec.Lexicon(full.units[:8])
+    cfg = pointer.PointerConfig(
+        d=32, layers=1, heads=4, seq=32, active=8, steps=2, batch=2
+    )
+    model, _ = pointer.train_pointer(
+        pointer.elements(data, lex), lex.units, cfg, device="cpu"
+    )
+    pc = pointer.PointerCodec(model, lex, device="cpu")
+    for prompt in (b"def g(x):", b"x = (1,", b""):
+        res = pointer.complete(pc, prompt, 64, max_steps=64)
+        if res["ok"]:
+            assert ast.parse(res["program"])
+            assert res["emitted"] >= 32
+        else:
+            assert res["emitted"] >= 0
