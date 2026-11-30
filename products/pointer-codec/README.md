@@ -39,3 +39,11 @@ is local and gitignored. The recipe is in `colib/README.md` §7 and
 
 Evidence: `colib/RESULTS-1H.md`, `colib/RESULTS-CODE-20M.md`,
 `colib/reports/POINTER-CODEC-a512.md` under `cml/`.
+
+## Evaluate
+- **Unit:** payload bpb, copy, B/decision on 756,752 B.
+- **Acceptance:** exact; 0.620 copy at 1.7334 B/decision (`--min-copy 0.617 --max-bpd 1.734`).
+- **Baseline:** raw; `xz -9e` is 14.6% smaller; the codec is not a compressor.
+- **Cost:** 5.2M cortex + 5.9 KB pack; local run; one seed.
+- **Fair read:** an audit codec; do not compare it to xz on size or speed.
+- **Evidence:** `colib/RESULTS-NORTHSTAR.md`, `cml/reports/POINTER-CODEC-a512.md`.

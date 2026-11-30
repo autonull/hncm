@@ -6,6 +6,12 @@ under `cml/` (the codec, the trunk and the CLI) but not documentation.
 The CoLib pointer products additionally need a trained run; the numbers in
 their READMEs come from the local artifacts named in `colib/*.md`.
 
+**Start here:** [`EVALUATION.md`](EVALUATION.md) — the fair-comparison
+rules and the whole 17-product matrix. The ledger is
+[`PRODUCTS.md`](PRODUCTS.md); the decision is [`HARVEST.md`](HARVEST.md).
+Each sheet ends with an `Evaluate` block: unit, acceptance, baseline,
+cost, fair read, evidence.
+
 | product | directory | one line |
 |---|---|---|
 | codec | [`codec/`](codec/README.md) | lossless byte codec for code, 6.3x exact, 9.4x frontier |
@@ -35,3 +41,12 @@ ledger is [`PRODUCTS.md`](PRODUCTS.md); the analysis is
 | pointer-adapt | [`pointer-adapt/`](pointer-adapt/README.md) | 34 s domain fit, target −21% payload bpb |
 | pointer-novelty | [`pointer-novelty/`](pointer-novelty/README.md) | exact payload cost, 4.11 vs 1.59–1.81 OOD |
 | pointer-pack | [`pointer-pack/`](pointer-pack/README.md) | pack edits as data; retired ids never parse |
+
+## Not productized
+
+| surface | why not |
+|---|---|
+| P0 technique (equal-quality LM) | falsified at 20M on code and text; no product claim |
+| P5 fast decoder | 11,000x slower than zstd; no speed product |
+| P7 arity-n holes | gated by E1; no product without semantic generation |
+| P9 benchmark + paper | a publication, not a shipped surface; the ledger is in `PRODUCTS.md` |

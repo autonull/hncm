@@ -22,3 +22,11 @@ controls the path prefix, as in `patch -pN`.
 - an agent proposes a diff and you need an exactness check;
 - a patch came from a model or a fuzzy merge;
 - the repo must not accept a non-exact result.
+
+## Evaluate
+- **Unit:** exit 0 iff the applied bytes equal `--expect`.
+- **Acceptance:** exact or a hard error; `--strip N` matches `patch -pN`.
+- **Baseline:** a fuzzy patch or `git apply`; the guard refuses non-exact results.
+- **Cost:** CPU; no model.
+- **Fair read:** a guard, not a compressor; no size claim.
+- **Evidence:** measure with the command; no report. Tests: `uv run pytest tests`.

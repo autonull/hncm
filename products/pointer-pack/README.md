@@ -29,3 +29,11 @@ inspectable and versionable.
 - Zero-shot install: fit first (`pointer-adapt`).
 
 Evidence: `colib/RESULTS-NORTHSTAR.md`, `../PRODUCTS.md` (P6).
+
+## Evaluate
+- **Unit:** retired ids and tag mismatches.
+- **Acceptance:** retired ids never parse; exact round-trip; 0 mismatches.
+- **Baseline:** the full pack; diff reports added/removed/retired.
+- **Cost:** CPU; no retrain.
+- **Fair read:** a data edit; it does not fix the frame cost.
+- **Evidence:** `colib/RESULTS-NORTHSTAR.md`, `PRODUCTS.md` (P6).

@@ -28,3 +28,11 @@ Calibrate per pack; one suite; one seed.
   it gives no attribution.
 
 Evidence: `colib/RESULTS-NOVELTY.md`.
+
+## Evaluate
+- **Unit:** payload bpb over an in-domain baseline.
+- **Acceptance:** separation on the fixed suite with exactness; 4.11 vs 1.59-1.81 (2.27x).
+- **Baseline:** a 50 KB in-domain slice; one seed.
+- **Cost:** one encode pass.
+- **Fair read:** a relative cost, not a probability; one suite.
+- **Evidence:** `colib/RESULTS-NOVELTY.md`.

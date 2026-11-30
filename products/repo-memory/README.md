@@ -88,3 +88,11 @@ uv run cml repo --index /tmp/fastapi-index --search "FastAPI" \
   --context 1 --hits-json /tmp/hits.json
 uv run pytest tests/test_repo_memory.py
 ```
+
+## Evaluate
+- **Unit:** index/raw on 80 files, 1,320 versions.
+- **Acceptance:** byte-exact; 9,839,584 -> 476,080 B, 20.7x; exact search.
+- **Baseline:** per-file gzip 2.9x (7.2x worse than the index); one global gzip 25.6x, no access.
+- **Cost:** 34 s CPU for the sample; 48 s global; 59 s with checkpoints.
+- **Fair read:** the index is the access layer; global gzip is a different unit.
+- **Evidence:** `cml/reports/REPO-INDEX.md`, `REPO-MEMORY.md`.

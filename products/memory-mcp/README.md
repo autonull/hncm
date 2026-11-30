@@ -41,3 +41,11 @@ The agent gets exact repository context without retraining and without a
 flat span-id codec. The memory is queried as bytes; the model conditions
 on the result. This is the product path from the exact codecs to the
 memory-augmented LM.
+
+## Evaluate
+- **Unit:** exact interface tools; every read is SHA-verified.
+- **Acceptance:** five tools return exact bytes or a refusal.
+- **Baseline:** none; it is an interface over `repo-memory`.
+- **Cost:** CPU; no model.
+- **Fair read:** evaluate the index, not the server; use a client to measure.
+- **Evidence:** `cml/reports/MCP.md`.

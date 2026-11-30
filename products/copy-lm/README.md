@@ -112,3 +112,11 @@ uv run cml copy-lm --joint --steps 3000 --lr 0.001 --block-lr 1e-5 \
 
 Report: `cml/reports/COPY-LM.md`; joint repair:
 `cml/reports/COPY-LM-JOINT.md`.
+
+## Evaluate
+- **Unit:** span precision, coverage, checks/B, bytes/step.
+- **Acceptance (R10):** 38.6% coverage at 3.41 checks/B, 1.56x steps at gate 0.10; copies verified exact.
+- **Baseline:** the unverified pointer (R9, 98.0% span precision at 1.2% coverage); no flat byte-LM parity measured.
+- **Cost:** GPU, frozen d448-l8 trunk; 5,000 steps on 2 MB.
+- **Fair read:** a research prototype; the pack proposer dominates the learned pointer (78.4% at 3.59x); no shipped claim.
+- **Evidence:** `cml/reports/COPY-LM.md`, `COPY-LM-JOINT.md`.

@@ -113,3 +113,11 @@ Reports: `cml/reports/COPY-MODEL.md`, `COPY-PRICED-REPS.md`,
 
 Tests: `uv run pytest cml/tests` (the exact codec, the proof, the
 container, the copy parse, the delta parse and the renderers).
+
+## Evaluate
+- **Unit:** payload bpb on the pinned 756,752 B test (`1ccd9ffc7f68`).
+- **Acceptance:** byte-exact round-trip; 1.266 bpb, 6.3x over raw.
+- **Baseline:** raw bytes. The priced LZ 0.852 bpb is a size instrument, not exact.
+- **Cost:** 19.5M byte trunk (9.7 MB fp16), installed once; decode is sequential.
+- **Fair read:** an exact code codec, not a frontier compressor; do not compare the 9.4x instrument to an exact number.
+- **Evidence:** `cml/reports/COPY-MODEL.md`, `DELTA.md`, `PER-FILE-MODEL.md`, `COPY-PRICED-REPS.md`.

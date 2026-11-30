@@ -34,3 +34,11 @@ often nonsense.
 - Typed holes: gated (E1).
 
 Evidence: `colib/RESULTS-COMPLETE.md`.
+
+## Evaluate
+- **Unit:** valid 32+ B programs and statement-bearing bodies.
+- **Acceptance:** every returned program re-parses; 0 tag mismatches; base 16/20, fit 20/20 (one seed).
+- **Baseline:** free sample 0/32; no byte-LM compile-rate baseline measured.
+- **Cost:** 10 s/program; 102 s fit; the fit pays +0.43 codec bpb.
+- **Fair read:** sound, not semantically correct; one seed; gate 188 s.
+- **Evidence:** `colib/RESULTS-COMPLETE.md`.

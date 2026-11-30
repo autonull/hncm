@@ -69,3 +69,11 @@ Prototype. The pack is JSON, the search is literal, and the table is not
 MDL-pruned per file. Diff, install score, and MCP resources are shipped.
 A trained code LM and a cross-project install test remain; do not claim a
 net size win until short-fill costs or the fill id budget improve.
+
+## Evaluate
+- **Unit:** install-score literal bpb and net bpb at flat fill ids.
+- **Acceptance:** equal packs diff to zero; install +0.163 literal bpb over empty, within 0.002 of B's own pack.
+- **Baseline:** empty pack and B's own pack; net -0.038 is not a size win at 21-bit fills.
+- **Cost:** CPU; no model; JSON pack.
+- **Fair read:** audit/search structure, not compression; prototype.
+- **Evidence:** `cml/reports/TPACK-DIFF.md`, `TPACK-SCORE.md`.

@@ -52,3 +52,11 @@ uv run cml chain --repo ~/.cache/hncm/edit/repos/psf__requests.git \
 uv run cml unchain models.cmlh --out-dir out/
 uv run pytest tests/test_memory.py
 ```
+
+## Evaluate
+- **Unit:** chain/raw on 5 files, 1,823 versions.
+- **Acceptance:** byte-exact; 90,124,650 -> 2,255,519 B, 40.0x.
+- **Baseline:** gzip of the same concatenation, 6.1x (the chain is 6.5x better).
+- **Cost:** CPU, about 2 min encode + full decode + digest; no model.
+- **Fair read:** the first version is raw; random access is a prefix replay.
+- **Evidence:** `cml/reports/REPO-MEMORY.md`.

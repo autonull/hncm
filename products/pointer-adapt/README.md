@@ -29,3 +29,11 @@ fails; one seed; the target is the repo split.
 - LoRA: the charged comparison stands in `RESULTS-GATES.md`.
 
 Evidence: `colib/RESULTS-ADAPT.md`, `colib/RESULTS-GATES.md`.
+
+## Evaluate
+- **Unit:** payload bpb before/after on fixed slices.
+- **Acceptance:** target falls, source within +0.03, both exact; measured -21% / -0.006.
+- **Baseline:** the base run without a fit; one target (the repo split).
+- **Cost:** 34 s, 1,000 steps; no model from scratch.
+- **Fair read:** one seed, one target; zero-shot still fails; LoRA is not rerun on this metric.
+- **Evidence:** `colib/RESULTS-ADAPT.md`, `RESULTS-GATES.md`.

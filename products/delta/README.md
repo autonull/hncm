@@ -72,3 +72,11 @@ uv run pytest tests
 Reports: `cml/reports/DELTA.md`. Code: `cml/codec.py`
 (`DeltaArm`, `delta_parse`). Tests: `cml/tests/test_invariants.py`
 (`test_delta_parse_and_roundtrip`).
+
+## Evaluate
+- **Unit:** payload bpb on the same pinned 756,752 B test.
+- **Acceptance:** byte-exact; 0.141 bpb (56.6x) at 2% in 20 hunks; 0.287 (27.8x) scattered.
+- **Baseline:** raw new bytes; the old file is the dictionary.
+- **Cost:** CPU-only; no model, no training; header is ~180 B.
+- **Fair read:** not a standalone compressor; the old file is required.
+- **Evidence:** `cml/reports/DELTA.md`.

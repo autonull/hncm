@@ -28,3 +28,11 @@ not whether the code is good.
   signature.
 
 Evidence: `colib/RESULTS-NORTHSTAR.md`, `cml/reports/POINTER-CODEC-a512.md`.
+
+## Evaluate
+- **Unit:** tags and mismatches on 756,752 B.
+- **Acceptance:** 436,560 tags, 148,944 copies, **0** mismatches; contiguous tags.
+- **Baseline:** none; it is an audit over the encode pass.
+- **Cost:** one decode pass; no extra model.
+- **Fair read:** an audit trail, not a classifier.
+- **Evidence:** `colib/RESULTS-NORTHSTAR.md`.

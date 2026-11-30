@@ -24,3 +24,11 @@ own payload before writing, so a non-exact result is refused.
 - you need a reviewable patch between two commits;
 - the full history index is overkill;
 - the result must be exact and verifiable.
+
+## Evaluate
+- **Unit:** payload bytes for one file between two commits.
+- **Acceptance:** byte-exact; 22,830 -> 266 B, 85.8x on `tiangolo/fastapi` `README.md`.
+- **Baseline:** the full blob.
+- **Cost:** CPU; no model.
+- **Fair read:** one file, two commits; not a history index.
+- **Evidence:** measure with the command; no report.

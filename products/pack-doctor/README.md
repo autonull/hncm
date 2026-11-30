@@ -31,3 +31,11 @@ A0.2 pack, 1,024 spans, 0.974 bpb, 9-bit id, min length 8:
 - a pack was induced for a high-bpb model and is used with a low-bpb trunk;
 - you need to know which spans actually pay after the id;
 - you are designing a local phrasebook.
+
+## Evaluate
+- **Unit:** net bits per span at the measured bpb.
+- **Acceptance:** keeps positive-net spans; 498/1,024 at 0.974 bpb, 9-bit id, min 8 B.
+- **Baseline:** the byte-saving rank `count*(L-1) - (L+4)`.
+- **Cost:** CPU; no model.
+- **Fair read:** a diagnostic; the output is a re-ranked pack, not a codec claim.
+- **Evidence:** measure with the command; no report.

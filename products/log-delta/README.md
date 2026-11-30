@@ -47,3 +47,11 @@ header; gzip shares one stream. See `cml/reports/LOG-DELTA-REAL.md`.
 
 Do not use it on unrelated logs, and do not claim compression over gzip
 without measuring the concatenation.
+
+## Evaluate
+- **Unit:** chain/raw on a log sequence; per-run SHA.
+- **Acceptance:** exact per run; synthetic 27.3x.
+- **Baseline:** gzip over the concatenation; **real logs: gzip is 2.6-3.1x smaller**.
+- **Cost:** CPU; no model.
+- **Fair read:** an exact replay product, not compression; measure the gzip baseline first.
+- **Evidence:** `cml/reports/LOG-DELTA-REAL.md`.
