@@ -31,9 +31,10 @@ parses, mostly the prompt itself.
 - **A sound extendability oracle.** `_extendable(blob)` is true when
   `blob` parses, or when `blob + suffix` parses for a witness suffix:
   the minimal bracket/quote closer (`_closers`), plus a small statement
-  and block catalog (`b"1"`, `b"pass"`, `b":\n    pass"`, ...). A true
-  has an explicit witness. A false accept cannot reach the output: the
-  final program is always re-parsed.
+  and block catalog (`b"1"`, `b"pass"`, `b":\n    pass"`, ...) and the
+  `expr + closer` order for `x = (1 +`. A true has an explicit
+  witness. A false accept cannot reach the output: the final program
+  is always re-parsed.
 - **A complete-by-construction beam.** `complete` keeps the model's
   top-8 units and bytes, width 6, for 48 steps. At every node it prices
   the minimal structural closer with the same cortex
@@ -147,7 +148,7 @@ the lever that works.
   byte tagged.
 - `cml pointer-codec complete`: the CLI surface (`--penalty` included).
 - `cml pointer-genfit`: the 102 s statement-body fit.
-- `cml pointer-gate`: the 20-prompt gate (212.9 s, pass).
+- `cml pointer-gate`: the 20-prompt gate (188.2 s, pass).
 - MCP `pointer_complete`: the same decode for the agent surface.
 - `test_pointer_extendable_prefixes`, `test_pointer_closers`,
   `test_strip_docstrings`, and the soundness test, which checks tags.

@@ -645,6 +645,8 @@ def test_pointer_extendable_prefixes() -> None:
         b"import ",
         b"def f():",
         b"def f():\n    ",
+        b"x = (1 +",
+        b'x = f("',
         b'def f():\n    """doc',
     ):
         assert pointer._extendable(blob), blob

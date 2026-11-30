@@ -1226,20 +1226,32 @@ def _closers(blob: bytes) -> bytes:
     return out + b"".join(closes[x] for x in reversed(stack))
 
 
+_EXPR_SUFFIXES = (b"1", b"x", b"a", b"None", b"0", b"ValueError")
+
+
 def _extendable(blob: bytes) -> bool:
     """True if `blob` parses or a witness completion parses.
 
     Sound: a `True` has an explicit witness `blob + suffix` that parses.
     Incomplete by construction: the suffix catalog is small, so some
     legal prefixes are refused. The final program is always re-parsed.
+    `blob + expr + closer` covers an open bracket after an operator
+    (`x = (1 +`), which neither order alone can finish.
     """
     if _parses(blob):
         return True
     closer = _closers(blob)
-    for head in (b"", closer):
-        for suffix in _EXTEND_SUFFIXES:
-            if _parses(blob + head + suffix):
+    if closer:
+        if _parses(blob + closer):
+            return True
+        for expr in _EXPR_SUFFIXES:
+            if _parses(blob + expr + closer):
                 return True
+    for suffix in _EXTEND_SUFFIXES:
+        if _parses(blob + suffix):
+            return True
+        if closer and _parses(blob + closer + suffix):
+            return True
     return False
 
 
