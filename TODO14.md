@@ -1,9 +1,10 @@
 # TODO14 — the installed-pack pointer policy
 
-Status: 2026-11-29. Working plan. `TODO13.md` is the record of T1-T11.
-T12 shipped: the 512 pointer codec is wired into the CLI and the MCP.
-The event-fill LM is retired. The product is the raw-byte content pointer
-over an installed, trained pack.
+Status: 2026-11-29. Milestone ledger, not the goal. The goal is
+`colib/README.md`; this file serves it. `TODO13.md` is the record of
+T1-T11. T12 shipped: the 512 pointer codec is an organ of the L0
+realizer. The event-fill LM is retired. The product is the raw-byte
+content pointer over an installed, trained pack.
 
 ## 0. Fresh context
 
@@ -82,7 +83,9 @@ raw bytes -> greedy parse against the installed 512-unit pack
      copy, 1.7334 B/decision (1.733 at 3 dp).
    - Report: `reports/POINTER-CODEC-a512.md`.
    - Do not retrain; the run is `runs/concept-pointer-code-a512-s8000`.
-2. **T13 — repo holdout. NEXT.**
+2. **T13 — repo holdout. COMPONENT TEST, after E0.**
+   - This is a data point for CoLib, not the product goal; see
+     `colib/README.md` §7.
    - Fit a 512-unit pack on the repo train with the 512 recipe (8k
      steps, ~4.5 min GPU); parse the held-out files with that pack.
    - Corpus: the `CONCEPT-POLICY.md` split, every 5th `.py` file under

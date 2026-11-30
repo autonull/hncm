@@ -835,9 +835,35 @@ class PointerCodec:
                     h = self._feed(cache, elem, n)
         return np.asarray(out, dtype=np.int64)
 
+    @staticmethod
+    def _draw(
+        cdf: np.ndarray, rng: np.random.Generator, temperature: float, top_k: int
+    ) -> int:
+        """Sample one index from a quantised CDF, with optional controls."""
+        if temperature == 1.0 and not top_k:
+            target = int(rng.integers(0, int(cdf[-1])))
+            return int(np.searchsorted(cdf, target, side="right")) - 1
+        p = np.diff(cdf).astype(np.float64)
+        if temperature != 1.0:
+            p = np.power(p, 1.0 / temperature)
+        if top_k and top_k < p.size:
+            keep = np.argpartition(p, -top_k)[-top_k:]
+            mask = np.zeros_like(p)
+            mask[keep] = 1.0
+            p *= mask
+        total = p.sum()
+        p = np.ones_like(p) / p.size if total <= 0 else p / total
+        return int(np.searchsorted(np.cumsum(p), rng.random(), side="right"))
+
     @torch.no_grad()
     def continuation(
-        self, prompt: bytes, nbytes: int, seed: int = 0
+        self,
+        prompt: bytes,
+        nbytes: int,
+        seed: int = 0,
+        temperature: float = 1.0,
+        top_k: int = 0,
+        copy_only: bool = False,
     ) -> tuple[bytes, list[tuple[int, int, str]]]:
         """Feed `prompt`, then sample; tag each span copy@offset or ~neural.
 
@@ -846,18 +872,24 @@ class PointerCodec:
         """
         rng = np.random.default_rng(seed)
         cache = _cache(self.model, self.device)
+        buf = [int(x) for x in elements(prompt, self.lex)[-(self.seq) :]]
         h = None
         pos = 0
-        for elem in elements(prompt, self.lex):
-            h = self._feed(cache, int(elem), pos)
+        for elem in buf:
+            h = self._feed(cache, elem, pos)
             pos += 1
-            if pos == self.seq:
-                cache = _cache(self.model, self.device)
-                pos, h = 0, None
         out = bytearray()
         tags: list[tuple[int, int, str]] = []
         offs = self.lex.offsets()
+        ctx = max(1, self.seq // 2)
         while len(out) < nbytes:
+            if pos >= self.seq:
+                buf = buf[-ctx:]
+                cache = _cache(self.model, self.device)
+                h = None
+                for i, elem in enumerate(buf):
+                    h = self._feed(cache, elem, i)
+                pos = len(buf)
             if h is None:
                 c, bq = self.first, self.bytes
             else:
@@ -865,8 +897,10 @@ class PointerCodec:
                 c = self._cums(q[None])[0]
                 if bq is not None:
                     bq = self._cums(bq[None])[0]
-            target = int(rng.integers(0, int(c[-1])))
-            sym = int(np.searchsorted(c, target, side="right")) - 1
+            if copy_only and self.k:
+                c = c[: self.k + 1]
+                bq = None
+            sym = self._draw(c, rng, temperature, top_k)
             start = len(out)
             if self.k and sym < self.k:
                 out += self.lex.units[sym]
@@ -876,23 +910,27 @@ class PointerCodec:
                 if self.joint:
                     byte = sym - self.k if self.k else sym
                 else:
-                    tb = int(rng.integers(0, int(bq[-1])))
-                    byte = int(np.searchsorted(bq, tb, side="right")) - 1
+                    byte = self._draw(bq, rng, temperature, top_k)
                 out.append(byte)
                 elem = self.k + byte
                 tags.append((start, len(out), "~neural"))
             if len(out) >= nbytes:
                 break
+            buf.append(elem)
             h = self._feed(cache, elem, pos)
             pos += 1
-            if pos == self.seq:
-                cache = _cache(self.model, self.device)
-                pos, h = 0, None
         return bytes(out[:nbytes]), tags
 
-    def sample(self, nbytes: int, seed: int = 0) -> bytes:
+    def sample(
+        self,
+        nbytes: int,
+        seed: int = 0,
+        temperature: float = 1.0,
+        top_k: int = 0,
+        copy_only: bool = False,
+    ) -> bytes:
         """Generate bytes by sampling the joint head; the pack is the vocabulary."""
-        return self.continuation(b"", nbytes, seed)[0]
+        return self.continuation(b"", nbytes, seed, temperature, top_k, copy_only)[0]
 
     def encode(self, data: bytes, parse: str = "greedy") -> bytes:
         els = (
@@ -904,11 +942,15 @@ class PointerCodec:
         segs = []
         for g in range(0, len(chunks), self.batch):
             segs.extend(self._encode_group(chunks[g : g + self.batch]))
-        out = bytearray(struct.pack("<I", len(chunks)))
-        for chunk, seg in zip(chunks, segs):
-            if len(chunk) > 1 << 8 or len(seg) >= 1 << 16:
+        count = len(chunks)
+        last = len(chunks[-1]) - 1 if chunks else 0
+        if last >= self.seq:
+            raise ValueError("pointer: bad last chunk")
+        out = bytearray(struct.pack("<IH", count, last))
+        for seg in segs:
+            if len(seg) >= 1 << 16:
                 raise ValueError("pointer: window frame too large")
-            out += struct.pack("<BH", len(chunk) - 1, len(seg))
+            out += struct.pack("<H", len(seg))
         for seg in segs:
             out += seg
         return bytes(out)
@@ -920,13 +962,16 @@ class PointerCodec:
         limit: int | None = None,
         trace: bool = False,
     ) -> bytes | tuple[bytes, list[tuple[int, int, int]]]:
-        count = struct.unpack_from("<I", blob, 0)[0]
+        count, last = struct.unpack_from("<IH", blob, 0)
+        if last >= self.seq:
+            raise ValueError("pointer: bad last chunk")
         lens = []
-        pos = 4
-        for _ in range(count):
-            n, ell = struct.unpack_from("<BH", blob, pos)
-            pos += 3
-            lens.append((n + 1, ell))
+        pos = 6
+        for i in range(count):
+            ell = struct.unpack_from("<H", blob, pos)[0]
+            pos += 2
+            n = self.seq if i < count - 1 else last + 1
+            lens.append((n, ell))
         segs = []
         for _, ell in lens:
             segs.append(blob[pos : pos + ell])

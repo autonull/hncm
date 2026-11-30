@@ -134,9 +134,19 @@ def test_pointer_roundtrip() -> None:
     assert empty.decode(blob) == data
     res = pointer.roundtrip(pc, data)
     assert res["exact"] and res["bytes"] == len(data)
+    big = data * 8
+    cfg = pointer.PointerConfig(
+        d=32, layers=1, heads=4, seq=512, active=8, steps=2, batch=2
+    )
+    long_model, _ = pointer.train_pointer(pointer.elements(big, lex), lex.units, cfg)
+    long_pc = pointer.PointerCodec(long_model, lex)
+    blob = long_pc.encode(big)
+    assert long_pc.decode(blob, len(big)) == big
     raw, tags = pc.continuation(b"def", 8, 0)
     assert len(raw) == 8 and tags
     assert all(t[2].startswith("copy@") or t[2] == "~neural" for t in tags)
+    raw, tags = pc.continuation(b"def", 8, 0, temperature=0.8, top_k=4)
+    assert len(raw) == 8 and tags
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="byte codec uses cuda")
