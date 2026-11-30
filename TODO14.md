@@ -159,8 +159,9 @@ raw bytes -> greedy parse against the installed 512-unit pack
    - P1/P5: do not package as compression or speed. The codec is
      11,000x slower than zstd and 14.6% larger than xz; the audit path
      is P3.
-   - P9: write the negative (E0 at 20M, T13, T12b, the codec vs
-     stock compressors) and the audit product sheet.
+   - P9: **DONE (2026-11-30).** `colib/RESULTS-NEGATIVE.md` indexes
+     every falsified claim: scale, compression, zero-shot install,
+     generation, and pack size. The ledger is complete.
    - Not planned: E1 holes, E2 librarian, 2,048 packs, DPO.
 
 ## 5. Commands

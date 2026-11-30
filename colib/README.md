@@ -532,6 +532,7 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `cml/reports/CODEC-BASELINES.md` — the codec vs gzip/xz/zstd.
 - `RESULTS-NORTHSTAR.md` — the north star measured in 37 s: two duties,
   100% attribution, 90 s pack adaptation.
+- `RESULTS-NEGATIVE.md` — every falsified claim, one page, no new compute.
 - `RESULTS-1H.md` — the parameter-matched code win and its caveats.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.
