@@ -1,0 +1,378 @@
+# TODO15 — the LM bet, on the cheapest path
+
+Status: 2026-12-03. Supersedes `TODO14.md` §7 and the two earlier
+versions of this file. The goal is `colib/README.md`; the headline is
+**language-model performance**, not a codec, a certificate, or a narrow
+product. Products are the fallback (§9). The discipline of
+`hncm.s12345.md` is adopted: pre-register, two seeds, frozen holds, no
+remote push.
+
+The bet, unchanged:
+
+> At equal training and inference compute, a byte-native LM whose
+> vocabulary is a learned, content-addressed pack — with an optional
+> verified copy channel — beats a matched dense byte transformer on
+> held-out code and text, and at 1B parameters matches a BPE LM on text
+> while beating it on code.
+
+What changes is the **route**: the earlier plan spent a GPU-day at
+20M/1B before testing the reversal point where the repo actually failed
+(20M/7 MB), and it made a 4 GB download a prerequisite. This version
+reaches the decisive evidence in **~3 GPU-hours, on cached data**, and
+defers every larger spend until a rung passes.
+
+## 0. The two efficient corrections
+
+1. **Test the reversal at 100 MB, not at 1B tokens.** The repo's only
+   negative is 20M/7 MB (+0.123); the same mechanism already passes at
+   28 MB (+0.0200) and the 5M pack wins at 32 MB (−0.063). The
+   informative test is 20M / 100 MB: 20 minutes per arm, 2.7 h for the
+   four-arm screen. It answers "does the reversal flip?" before a 1B-token
+   bill. The 1B-token rung is the scaling-law *confirmation*, not the
+   first test.
+2. **Use the unique data you already have.** 100 MB of enwik8 is cached
+   and 32 MB of code is local. The data axis is *unique bytes*, not
+   training tokens: 7 MB → 32 MB → 100 MB is 3.5-14× the data the
+   negatives used, and it needs no download. The 4 GB corpus is only for
+   the 1B-parameter rung (E), after C passes.
+
+## 0b. The novel result: the Language Pack
+
+The bpb delta is the headline; the *novel* result is the artifact. A
+**Language Pack** is a content-addressed, exact, portable, deletable
+vocabulary that installs into a byte-native LM with a 34 s selector fit.
+Four claims make it remarkable, and each is a gate — not a story:
+
+| # | Claim | Test | Gate | Cost |
+|---|---|---|---|---|
+| **N1** | **Portable** | train M1 with a pack; train M2 with no pack, then install the same pack + 34 s fit | M2 gains ≥50% of M1's gain | ~5 min |
+| **N2** | **Deletable** | swap to a leave-one-domain-out pack; retrain M2; compare text and code | removed domain returns to no-pack ±0.02; others ±0.005; exact | ~40 min |
+| **N3** | **Shareable** | two models with different seeds share one pack | both gain ≥50% of their own pack | ~40 min |
+| **N4** | **One model, two duties** | the same weights encode a held-out file and generate | exact round-trip SHA; 100% copy attribution | minutes |
+
+If all four pass with the bpb win, the result is a new *class of
+artifact*: a vocabulary that is the model's knowledge, its adapter, its
+codec, and its deletion switch at once. That is the paper.
+
+- **Useful:** install a domain in 34 s; delete a domain with a
+  certificate; share a vocabulary across models; compress and generate
+  with the same weights; audit every copied byte.
+- **Novel:** BPE is static, not learned per domain, not deletable, not
+  exact, not a codec; LoRA is weights, not vocabulary; RAG/kNN are
+  per-query retrieval, not a vocabulary; none is all four.
+- **Remarkable:** one model, one 6 KB pack, four guarantees, and a
+  compute multiplier — no current LM has any two of these together.
+
+## 1. The ladder (successive halving, local first)
+
+| Rung | Params | Unique data | Train tokens | FLOPs | Runs | Hardware | Cost | Gate |
+|---|---:|---:|---:|---:|---:|---|---:|---|
+| **A** | 5M | 32 MB code | 32 MB (1 epoch) | 2.5e15 | 8 | 1×3080 | **~30 min** | charged ≥0.03 |
+| **B** | 20M | 100 MB text + 32 MB code | ~98M tok (1 epoch) | 1.2e16 | 8 | 1×3080 | **~2.7 h** | ≥0.03 code / ≥0.01 text |
+| **C** | 20M | 100 MB | 1B tok (10 epochs) | 1.2e17 | 4 | 1×3080 | **~13 h** | the gap grows; text parity |
+| **D** | 300M | 100 MB | 8B tok | 1.4e19 | 4 | 8×A100 | **~16 h / ~$300** | ≥0.05 / ≥0.02 |
+| **E** | 1B | 4 GB (download) | 20B tok | 1.2e20 | 4 | 8×A100 | **~5.5 d / ~$1-2k** | match BPE text; beat code |
+
+- A is the *charged win*: the 5.13M pack-256 at 32 MB is 1.2643 vs
+  1.3273 payload; the 5,967 B table adds 0.0015 over 32 MB, so charged
+  1.2658 vs 1.3273 = **−0.0615**. It is already measured at one seed;
+  A is the second seed and the matched baseline.
+- B is the *reversal test*: 20M at 100 MB. The repo's 20M at 7 MB is
+  +0.123; the event model at 28 MB is +0.0200; B is the same mechanism
+  at 3.5× the data and the exact parameter count that failed.
+- C is the *scaling law*: the same 20M, 1B tokens on 100 MB unique,
+  10 epochs. If the gap grows from B to C, the data wall is confirmed
+  and D is justified.
+- D is the *scale test*; E is the *breakthrough*. Neither starts
+  without the previous rung's pass.
+
+Total to the decisive evidence: **~3 h** (A+B). Total to the paper's
+positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
+8×A100**, only after C and D pass.
+
+## 2. The evidence (why this is not hope)
+
+| result | measured | source |
+|---|---:|---|
+| pointer 512, 5M / 7 MB, 2 seeds | **1.573 vs 1.694 charged (−0.121)** | `RESULTS-1H.md` |
+| pointer 512, 20M / 7 MB | 1.6733 vs 1.5501 (**+0.123**) | `RESULTS-CODE-20M.md` |
+| pointer text, 20M / 10 MB | 1.9534 vs 1.8268 (**+0.127**) | `RESULTS-TEXT.md` |
+| pack-256 LM, 5.13M / 32 MB | **1.2643 vs 1.3273 payload (−0.063)**; charged −0.0615 | `STRUCT-LMpack-256.md` |
+| event pack, 200 KB | 1.8394 vs 1.1090 (**−0.7304**) | `LITERAL-LMarch-smoke.md` |
+| event pack, 28.3 MB | **0.7633 vs 0.7833 (+0.0200)** | `PACK-SELECT.md` |
+| copy LM, cross-repo | **+0.113…+0.138 exact next-byte**, precision 1.000, no training | `COPY-REPO-CROSS.md` |
+| 34 s replay fit | repo 1.6253 → 1.2866 (**−0.339**) | `RESULTS-ADAPT.md` |
+| decisions/byte, 512 pack | **0.577**; 1.73× fewer steps | `POINTER-CODEC-a512.md` |
+
+Three facts decide the route:
+
+1. **Every negative is at 7-10 MB.** The same mechanism passes at
+   28 MB and the pack LM wins at 32 MB. The wall is data, not
+   architecture — so move 7 MB → 100 MB, not 7 MB → 1B tokens first.
+2. **The positive is a compute multiplier.** 0.577 decisions/byte at a
+   512 pack; 1,024-4,096 spans may reach 0.35-0.5, i.e. 2-3× more bytes
+   per FLOP at equal compute. That is the mechanism to scale.
+3. **The mechanism is exact.** The copy is verified byte-for-byte; the
+   pack expands deterministically. A generated span is exact or rejected.
+   That capability is free at A/B (frozen copy head), so it costs no
+   extra training there.
+
+## 3. The review, corrected (unchanged)
+
+The 11 documents are one program at five altitudes. Keep the pack as the
+vocabulary, the copy as the memory, the fit as the install, data as the
+wall.
+
+| Doc | Keep | Reject | Disposition |
+|---|---|---|---|
+| **s12345** | pre-registration, gates, two seeds, frozen holds | "delete the learned pointer" (conflates proposal with selection); "install is zero-gradient" (false for selection) | use its discipline |
+| **s1** | data-optimal PoC; matched-compute discipline | Tier A/B as the current scope; "scale first" before data | **the data track** |
+| **s2** | certificates, product discipline | the copy router as the product | fallback layer |
+| **s3** | content-addressed pack, transcript-SHA | "install by construction"; fixed-slope pack growth | **the A/B arms** |
+| **s4** | the valid-program assembler (0.96 valid, 0 exact) | zero-hallucination, infinite context, faster-with-data | quarantine |
+| **s5** | propose by hash, price by content, delete id rows | "delete the learned pointer"; "78.4% @ 3.59×" | core mechanism |
+| **r1-r5** | the same ideas at higher altitudes | zero-shot/scale framings | merge into s5/s2/r3 |
+
+**Correction 1 — proposal is not selection.** The hash is the stronger
+proposer (0.784 coverage, precision 1.000); the trained head is the
+selector (0.617 copy; +0.113-0.138 exact). Keep both: **propose by
+hash, price by content, select with a small learned head.**
+
+**Correction 2 — install is table-free, selection-fit.** 3.513
+zero-shot, 2.407 head-only, 1.887 replay-fit in 34 s; the table
+transfers +0.163; a pack the selector never saw costs +0.28/+0.21 and
+fails. The sentence is "install the table free, fit the selector in
+34 s", never "zero-shot".
+
+**Correction 3 — data is the wall.** 200 KB: −0.7304; 28 MB: +0.0200;
+5M/7 MB: −0.121; 20M/7 MB: +0.123. The next spend is data, then
+compute, then parameters.
+
+**Number audit.**
+
+| claim | check |
+|---|---|
+| "hash 78.4% @ 3.59×" | 0.784 is copy coverage; 3.59× has no source |
+| "14.6% larger than xz" | 152,156/129,916 = **+17.1%**; 14.6% is the other denominator |
+| "2.407 / 1.887 / 3.513" | real: head-only / replay-fit / zero-shot |
+| "2.264 LoRA" | real: one seed, untuned |
+| "0.67 model-class gap" | unverified; do not cite |
+
+## 4. The architecture (unchanged bet)
+
+```
+bytes ─► greedy longest-match parse over the pack ─► tokens: [span | byte]
+                                                     │
+                     pack vocabulary (256-4,096 exact spans)
+                     copy channel (optional, verified, frozen at A/B)
+                                                     │
+                     modern transformer (RoPE, RMSNorm,
+                     SwiGLU, GQA), 5M-1B
+                                                     │
+                     next-token NLL over the mixed stream
+                     + copy-head imitation from the parse (only at C+)
+                                                     │
+                     generation: span tokens expand exactly;
+                     copy proposals verify before emit;
+                     byte fallback for unmatched bytes
+```
+
+- **Vocabulary:** exact pack spans + 256 byte tokens. No BPE.
+- **Compute multiplier:** 0.577 decisions/byte at a 512 pack; at equal
+  FLOPs the model sees 1.7× more bytes; 1,024-4,096 spans may reach
+  2-3×.
+- **Copy channel:** frozen at A/B (no training; +0.113-0.138 exact
+  next-byte on cross-repo), trained only at C+ if it helps.
+- **Training:** NLL over the token stream; no RL; the pack is induced by
+  the existing DP/EM and charged.
+- **Hardware:** A-C on one 3080; D-E on 8×A100, explicitly approved.
+
+## 5. The decisive screen (A then B)
+
+### A — the charged win (5M, 32 MB, ~30 min)
+
+Four arms, 2 seeds: A0 dense byte, A1 pack-256, A2 pack + frozen copy,
+A3 BPE (context, optional at A). Gate: A1/A2 charged ≤ A0 −0.03 on code;
+A2 copy exact (100% verified); 2 seeds.
+
+```bash
+cd cml
+for s in 0 1; do
+  uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
+    --train-bytes 32000000 --test-bytes 756752 --d 256 --layers 6 \
+    --steps 10000 --batch 32 --seq 256 --seed $s --tag a1-p256
+  uv run cml struct-lm --byte-only --train-bytes 32000000 \
+    --test-bytes 756752 --d 256 --layers 6 --steps 10000 --batch 32 \
+    --seq 256 --seed $s --tag a0-byte
+done
+```
+
+A3 is optional at A; it is the context baseline, not the architecture.
+
+**N1 — portable (adds ~5 min).** Train a no-pack model, then install the
+same pack with a 34 s selector fit, and compare its gain to the trained
+model's gain. Gate: ≥50%. If it fails, the pack is model-specific; say so
+and keep N4.
+
+```bash
+uv run cml pointer-adapt --base <a0-byte-run> --steps 1000 --mix 0.75 \
+  --out runs/n1-install
+```
+
+**N4 — one model, two duties.** A1's report already carries a round-trip
+digest and a sample; gate: exact digest and a decoding sample. No new run.
+
+### B — the reversal test and the novel artifact (20M, 100 MB, ~3.5 h)
+
+The four arms at 20M, equal FLOPs, 2 seeds: A0 dense byte, A1 pack-256,
+A2 pack + frozen copy, A3 BPE at equal tokens. Gate: A1/A2 ≥0.03 bpb
+better on code and ≥0.01 on text; A2 exact; parse ≥ A0.
+
+```bash
+cd cml
+for s in 0 1; do
+  uv run cml struct-lm --corpus enwik8_100m \
+    --pack runs/a02-256/artifacts/pack.bin --train-bytes 100000000 \
+    --test-bytes 10000000 --d 384 --layers 8 --rope --dropout 0.1 \
+    --steps 6000 --batch 32 --seq 512 --seed $s --tag b1-p256
+  uv run cml struct-lm --corpus enwik8_100m --byte-only \
+    --train-bytes 100000000 --test-bytes 10000000 --d 384 --layers 8 \
+    --rope --dropout 0.1 --steps 6000 --seed $s --tag b0-byte
+  uv run cml copy-lm --corpus enwik8_100m --pack runs/a02-256/artifacts/pack.bin \
+    --joint --verify-topk 8 --steps 6000 --seed $s --tag b2-copy
+  uv run cml bpe-lm --corpus enwik8_100m --vocab cl100k_base \
+    --params 20000000 --steps 6000 --seed $s --tag b3-bpe
+done
+```
+
+- `--corpus enwik8_100m` is the new 100 MB text path (~30 LOC); the
+  cache already holds the file. For code, the 32 MB `site-packages`
+  corpus is local; run the same arms there if the text gate is mixed.
+- The 256 pack is code-derived. For the text headline, induce a text pack
+  first (`cml packs --corpus enwik8_10m --bytes 100000000 --spans 256`)
+  and use it in both arms; the code pack on text is the cross-domain
+  control, not the text result. Report which pack each arm used.
+- B is the decisive experiment: 3.5 h, no download, 2 seeds. If B
+  passes, C is the scaling law; if B fails, the reversal is real and the
+  scale branch is closed at 20M / 100 MB.
+
+**N2 — deletable (adds ~40 min).** Train M1 with a text-inducing pack and
+M2 with the code pack. Gate: M2's text bpb returns to the no-pack
+baseline ±0.02; code ±0.005; exact. `pack rm` gives the codec certificate;
+the LM-level return needs the pack swap plus a 34 s selector reset.
+
+**N3 — shareable (no extra runs).** The B1 pack is the same in both seeds;
+gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
+
+### C-E (only after the previous pass)
+
+- **C (13 h):** the same 20M, 1B tokens on the 100 MB unique text
+  (10 epochs); the gap should grow from B. If it does not, the data wall
+  is not the whole story; report it.
+- **D (16 h, 8×A100):** 300M, 8B tokens on 100 MB; gate ≥0.05 code /
+  ≥0.02 text; requires explicit approval.
+- **E (5.5 d, 8×A100):** 1B, 20B tokens on 4 GB unique (the only
+  download); gate: match BPE text, beat code; that is the breakthrough.
+
+## 6. Evaluation (LM metrics)
+
+- **Held-out bpb** on code (held-out repos) and text (held-out time
+  slice); equal-FLOPs and equal-tokens; charged and uncharged.
+- **Generation:** at A/B, parse rate and exact copy rate (cheap); at C+,
+  HumanEval/MBPP pass@1 (executed); at D+, MMLU/ARC as context.
+- **Long context:** needle at 8k-128k; exact retrieval.
+- **Throughput:** bytes/s, decisions/byte, GPU-hours/token.
+- **Exactness:** round-trip SHA; 0 mismatched copies.
+- **Two seeds** for every headline; frozen test; no tuning on test.
+
+## 7. The claim ladder
+
+| Result | Claim |
+|---|---|
+| A pass | the pack is charged-positive at 5M / 32 MB; the first charged LM win; N1/N4 decide portability and duties |
+| B pass | the 20M reversal flips at 100 MB; the data wall is causal |
+| C pass | the data scaling law is real at fixed parameters; the paper's core |
+| D pass | a 300M byte-native LM beats a dense byte LM and matches BPE at equal compute |
+| E pass | **the breakthrough:** a 1B byte-native LM matches BPE on text and beats it on code, with exact copy |
+| N1 pass | the pack is portable: a 34 s fit into a no-pack model recovers ≥50% of the trained gain |
+| N2 pass | the pack is deletable: removing a domain returns it to baseline ±0.02; others unchanged |
+| N3 pass | the pack is shareable across seeds at ≥50% of its own gain |
+| N4 pass | one model encodes exactly and generates; 100% copy attribution |
+
+The paper is written at C (or D if affordable): *"Language Packs:
+portable, exact, deletable vocabularies for byte-native language
+models"* — the compute multiplier, the data wall, the 34 s install, the
+behavioral deletion certificate, and the exact codec. If N1-N4 fail, the
+paper is the bpb + data-wall result; the pack is a model-specific
+vocabulary, and that is still novel.
+
+## 8. Why this is more efficient
+
+| Earlier plan | This plan | Saving |
+|---|---|---|
+| 1 GPU-day at 20M / 1B before the reversal test | 3.5 h at 20M / 100 MB at the exact reversal point | **~7×** |
+| 4 GB download as a prerequisite | 100 MB text + 32 MB code, cached | **removes the network dependency** |
+| 4-arm screen at 1B tokens | 4-arm screen at 5M/32 MB and 20M/100 MB | **~9×** |
+| copy head trained at A/B | frozen at A/B; trained at C+ only | saves a full arm |
+| BPE at every rung | BPE at B, D, E only | ~20% |
+| generation eval at A/B | parse + exact at A/B; HumanEval at C+ | saves hours |
+| 1 seed for the screen | 1 seed at the curve, 2 at the gates | no false headline |
+
+The *ambition* is unchanged: E is still a 1B-parameter byte-native LM
+that matches BPE on text and beats it on code. The *cost to find out* is
+~4 h for the first decisive evidence, 16 h for the paper's core, and
+5.5 days on 8×A100 for the breakthrough — not a GPU-day before the
+first test.
+
+## 9. The fallback (if the LM bet loses)
+
+P1 copy LM (+0.113-0.138 exact next-byte), P2 pack-vocabulary LM
+(payload −0.063; charged −0.0615 at 32 MB), P3 install/adapt (+0.163;
+34 s; held-out pack +0.28 fails), P4 exact codec (exact; 17.1% larger
+than xz). They prove the mechanism and revenue the line; they are not
+the headline.
+
+## 10. Kill rules and claims we will not make
+
+- A fails → the charged win is not real; stop and report both charges.
+- B fails → the reversal is real at 20M / 100 MB; close the scale branch;
+  publish the negative with a data axis.
+- C fails → no data scaling law; the paper is A+B, not a scale claim.
+- Any exactness mismatch → fix before scaling.
+- Any leakage → invalidate the rung.
+- Any single-seed headline → not a headline.
+- Any table charge reported only on the test → invalid.
+
+Never claim: frontier parity without E; "zero-shot selection"; a
+text-compression win; a codec ratio win; "zero hallucination";
+"infinite context"; a speed record; "scale buys quality" from the 7 MB
+negative.
+
+## 11. The next action (one block)
+
+A now — ~40 minutes, one 3080, two seeds. It is the second seed of a
+result already measured at one seed, it produces the first charged LM win,
+and it tests N1 (portable) and N4 (exact + generate) in the same block.
+
+```bash
+cd cml
+uv run pytest tests -q
+for s in 0 1; do
+  uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
+    --train-bytes 32000000 --test-bytes 756752 --d 256 --layers 6 \
+    --steps 10000 --batch 32 --seq 256 --seed $s --tag a1-p256
+  uv run cml struct-lm --byte-only --train-bytes 32000000 \
+    --test-bytes 756752 --d 256 --layers 6 --steps 10000 --batch 32 \
+    --seq 256 --seed $s --tag a0-byte
+done
+```
+
+Gate: charged ≤ A0 −0.03 on code at 2 seeds; N1 ≥50% of the trained
+gain; N4 exact round-trip and a decoding sample. Pass → B (20M / 100 MB,
+3.5 h, with N2 deletable and N3 shareable); fail → report the parity and
+stop the scale branch.
+
+One sentence: **the pack buys 1.7-3× more bytes per FLOP; test the
+reversal where it happened (20M / 100 MB) in 4 hours on data you already
+have, and spend the 1B-parameter money only after the curve says the
+wall is the only thing between you and a real language model.**
