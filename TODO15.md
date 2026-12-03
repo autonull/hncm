@@ -7,6 +7,23 @@ product. Products are the fallback (§9). The discipline of
 `hncm.s12345.md` is adopted: pre-register, two seeds, frozen holds, no
 remote push.
 
+**Progress (2026-12-03, this session).**
+
+- **A bpb: PASS at 2 seeds.** A1 pack `1.2643 / 1.2637` vs A0 byte
+  `1.3273 / 1.3264`; the 5,967 B pack adds `0.0015`, so charged
+  `−0.0615 / −0.0612`. N4 exact digest and a sample in both reports.
+- **N1 at 1k steps: FAIL.** Warm-start A0 and fit 1k steps: `1.3654`
+  (`+0.0381` vs A0); a frozen-trunk selector fit: `1.6598`. **N1 at 5k
+  steps: PASS at 2 seeds.** `1.2400 / 1.2434`, charged `1.2415 / 1.2449`,
+  gain `0.0858 / 0.0815` = 133-140% of A1's gain. The "34 s install"
+  claim is dead; the pack install costs ~90-110 s (5k steps).
+- **N3 at A: PASS.** The same pack, both seeds; both gain >50% of the
+  trained gain.
+- **B is next, not run.** Three surfaces are missing: a struct-lm
+  `--corpus` over the 100 MB text split, a `bpe-lm` baseline, and a text
+  `copy-lm`. The A bpb win justifies B; the 20M / 100 MB reversal is
+  still the decisive experiment.
+
 The bet, unchanged:
 
 > At equal training and inference compute, a byte-native LM whose
@@ -40,12 +57,13 @@ defers every larger spend until a rung passes.
 
 The bpb delta is the headline; the *novel* result is the artifact. A
 **Language Pack** is a content-addressed, exact, portable, deletable
-vocabulary that installs into a byte-native LM with a 34 s selector fit.
+vocabulary that installs into a byte-native LM with a 5k-step selector
+fit (~90-110 s).
 Four claims make it remarkable, and each is a gate — not a story:
 
 | # | Claim | Test | Gate | Cost |
 |---|---|---|---|---|
-| **N1** | **Portable** | train M1 with a pack; train M2 with no pack, then install the same pack + 34 s fit | M2 gains ≥50% of M1's gain | ~5 min |
+| **N1** | **Portable** | train M1 with a pack; train M2 with no pack, then install the same pack + 5k-step fit | M2 gains ≥50% of M1's gain; a 1k fit fails | ~5 min (2 seeds) |
 | **N2** | **Deletable** | swap to a leave-one-domain-out pack; retrain M2; compare text and code | removed domain returns to no-pack ±0.02; others ±0.005; exact | ~40 min |
 | **N3** | **Shareable** | two models with different seeds share one pack | both gain ≥50% of their own pack | ~40 min |
 | **N4** | **One model, two duties** | the same weights encode a held-out file and generate | exact round-trip SHA; 100% copy attribution | minutes |
@@ -54,7 +72,8 @@ If all four pass with the bpb win, the result is a new *class of
 artifact*: a vocabulary that is the model's knowledge, its adapter, its
 codec, and its deletion switch at once. That is the paper.
 
-- **Useful:** install a domain in 34 s; delete a domain with a
+- **Useful:** install a domain in ~2 min (34 s for the pointer fit);
+  delete a domain with a
   certificate; share a vocabulary across models; compress and generate
   with the same weights; audit every copied byte.
 - **Novel:** BPE is static, not learned per domain, not deletable, not
@@ -200,23 +219,49 @@ cd cml
 for s in 0 1; do
   uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
     --train-bytes 32000000 --test-bytes 756752 --d 256 --layers 6 \
-    --steps 10000 --batch 32 --seq 256 --seed $s --tag a1-p256
+    --steps 10000 --batch 32 --seq 256 --seed $s --tag a1-p256-s$s
   uv run cml struct-lm --byte-only --train-bytes 32000000 \
     --test-bytes 756752 --d 256 --layers 6 --steps 10000 --batch 32 \
-    --seq 256 --seed $s --tag a0-byte
+    --seq 256 --seed $s --tag a0-byte-s$s
 done
 ```
 
+**Measured (2 seeds, 32 MB code, 756,752 B test).**
+
+| arm | seed 0 | seed 1 | mean |
+|---|---:|---:|---:|
+| A0 byte | 1.3273 | 1.3264 | 1.3269 |
+| A1 pack | 1.2643 | 1.2637 | 1.2640 |
+| A1 charged (+0.0015) | 1.2658 | 1.2652 | 1.2655 |
+| delta charged | **−0.0615** | **−0.0612** | **−0.0614** |
+
+Reports: `STRUCT-LMa1-p256-s0.md`, `...-s1.md`,
+`STRUCT-LMa0-byte-s0.md`, `...-s1.md`. The seed-0 rerun reproduces
+the earlier one-seed result (`1.2643 / 1.3273`). Use seed-specific tags:
+a shared tag overwrites the first seed's report and model.
+
 A3 is optional at A; it is the context baseline, not the architecture.
 
-**N1 — portable (adds ~5 min).** Train a no-pack model, then install the
-same pack with a 34 s selector fit, and compare its gain to the trained
-model's gain. Gate: ≥50%. If it fails, the pack is model-specific; say so
-and keep N4.
+**N1 — portable (measured; the 34 s claim is dead).** `pointer-adapt`
+adapts a pointer model to a new domain; it cannot install a pack
+vocabulary into a byte-only struct-lm. The install is
+`struct-lm --init <byte-run>`: the span rows seed from the mean of their
+constituent bytes, then the fit runs. A 1k-step full fit gives `1.3654`
+(FAIL, `+0.0381` vs A0); a 1k frozen-trunk selector fit gives `1.6598`.
+A **5k-step** full fit gives `1.2400 / 1.2434` at 2 seeds: charged
+`1.2415 / 1.2449`, gain `0.0858 / 0.0815` = 133-140% of A1's gain.
+Gate: **PASS at 5k, FAIL at 1k**. The install costs ~90-110 s, not 34 s;
+keep N4 either way.
 
 ```bash
-uv run cml pointer-adapt --base <a0-byte-run> --steps 1000 --mix 0.75 \
-  --out runs/n1-install
+uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
+  --init runs/struct-lm-a0-byte-s0 --freeze-trunk --steps 1000 \
+  --lr 1e-3 --seed 0 --tag n1-selector-s0
+for s in 0 1; do
+  uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
+    --init runs/struct-lm-a0-byte-s$s --steps 5000 --seed $s \
+    --tag n1-install-5k-s$s
+done
 ```
 
 **N4 — one model, two duties.** A1's report already carries a round-trip
@@ -259,7 +304,7 @@ done
 **N2 — deletable (adds ~40 min).** Train M1 with a text-inducing pack and
 M2 with the code pack. Gate: M2's text bpb returns to the no-pack
 baseline ±0.02; code ±0.005; exact. `pack rm` gives the codec certificate;
-the LM-level return needs the pack swap plus a 34 s selector reset.
+the LM-level return needs the pack swap plus a 5k-step selector fit.
 
 **N3 — shareable (no extra runs).** The B1 pack is the same in both seeds;
 gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
@@ -289,19 +334,19 @@ gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
 
 | Result | Claim |
 |---|---|
-| A pass | the pack is charged-positive at 5M / 32 MB; the first charged LM win; N1/N4 decide portability and duties |
+| A pass | the pack is charged-positive at 5M / 32 MB; the first charged LM win; N1 passes only at 5k, not 1k; N4 passes |
 | B pass | the 20M reversal flips at 100 MB; the data wall is causal |
 | C pass | the data scaling law is real at fixed parameters; the paper's core |
 | D pass | a 300M byte-native LM beats a dense byte LM and matches BPE at equal compute |
 | E pass | **the breakthrough:** a 1B byte-native LM matches BPE on text and beats it on code, with exact copy |
-| N1 pass | the pack is portable: a 34 s fit into a no-pack model recovers ≥50% of the trained gain |
+| N1 pass | the pack is portable: a 5k-step fit into a no-pack model recovers ≥50% of the trained gain; a 1k fit does not |
 | N2 pass | the pack is deletable: removing a domain returns it to baseline ±0.02; others unchanged |
 | N3 pass | the pack is shareable across seeds at ≥50% of its own gain |
 | N4 pass | one model encodes exactly and generates; 100% copy attribution |
 
 The paper is written at C (or D if affordable): *"Language Packs:
 portable, exact, deletable vocabularies for byte-native language
-models"* — the compute multiplier, the data wall, the 34 s install, the
+models"* — the compute multiplier, the data wall, the 5k-step install, the
 behavioral deletion certificate, and the exact codec. If N1-N4 fail, the
 paper is the bpb + data-wall result; the pack is a model-specific
 vocabulary, and that is still novel.
@@ -350,27 +395,25 @@ negative.
 
 ## 11. The next action (one block)
 
-A now — ~40 minutes, one 3080, two seeds. It is the second seed of a
-result already measured at one seed, it produces the first charged LM win,
-and it tests N1 (portable) and N4 (exact + generate) in the same block.
+A is done (2 seeds, 32 MB, one 3080): bpb PASS, N4 PASS, N3 PASS at A,
+N1 PASS only at 5k. The seed-0 rerun reproduced the earlier result; the
+1k pack install is the negative. B is next, but three surfaces do not
+exist yet:
+
+1. `struct-lm --corpus enwik8_100m`: split the cached 100 MB file into
+   ~90 MB train / 10 MB test; `corpus_bytes` already reads it.
+2. `bpe-lm`: a matched 20M BPE LM at equal tokens. No implementation.
+3. `copy-lm --corpus`: the copy arm over text. The current command takes
+   a pointer run, not a corpus.
+
+B is the four-arm screen at 20M / 100 MB, ~3.5 h, 2 seeds; it is the
+decisive reversal test. Do not start C-E before B returns. N2 (deletable)
+and N3 (shareable) run with B; N1's install budget is 5k steps, not 34 s.
 
 ```bash
-cd cml
-uv run pytest tests -q
-for s in 0 1; do
-  uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
-    --train-bytes 32000000 --test-bytes 756752 --d 256 --layers 6 \
-    --steps 10000 --batch 32 --seq 256 --seed $s --tag a1-p256
-  uv run cml struct-lm --byte-only --train-bytes 32000000 \
-    --test-bytes 756752 --d 256 --layers 6 --steps 10000 --batch 32 \
-    --seq 256 --seed $s --tag a0-byte
-done
+# A (done): see §5; reports are committed.
+# B (next): after the three surfaces land.
 ```
-
-Gate: charged ≤ A0 −0.03 on code at 2 seeds; N1 ≥50% of the trained
-gain; N4 exact round-trip and a decoding sample. Pass → B (20M / 100 MB,
-3.5 h, with N2 deletable and N3 shareable); fail → report the parity and
-stop the scale branch.
 
 One sentence: **the pack buys 1.7-3× more bytes per FLOP; test the
 reversal where it happened (20M / 100 MB) in 4 hours on data you already

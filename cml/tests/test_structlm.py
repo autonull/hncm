@@ -1,3 +1,5 @@
+import torch
+
 import structlm
 
 
@@ -13,3 +15,13 @@ def test_span_token_expands_to_bytes() -> None:
     ids = structlm.encode(b"abcx", units)
     assert ids[0].item() == 0
     assert structlm.decode(ids, units) == b"abcx"
+
+
+def test_pack_embedding_seeds_span_rows_from_bytes() -> None:
+    weight = torch.arange(12, dtype=torch.float32).reshape(4, 3)
+    units = (b"\x00\x01", b"\x02\x03")
+    packed = structlm.pack_embedding(weight, units)
+    assert packed.shape == (6, 3)
+    assert torch.equal(packed[2:], weight)
+    assert torch.equal(packed[0], (weight[0] + weight[1]) / 2)
+    assert torch.equal(packed[1], (weight[2] + weight[3]) / 2)

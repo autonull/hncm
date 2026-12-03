@@ -9752,6 +9752,10 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("--modern", action="store_true")
     sl.add_argument("--dropout", type=float, default=0.0)
     sl.add_argument("--rope", action="store_true")
+    sl.add_argument("--init", type=Path, help="byte-only run to install the pack")
+    sl.add_argument(
+        "--freeze-trunk", action="store_true", help="fit the embedding only"
+    )
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -10364,6 +10368,8 @@ def main(argv: list[str] | None = None) -> int:
             a.modern,
             a.dropout,
             a.rope,
+            a.init,
+            a.freeze_trunk,
         )
     if a.cmd == "tpack":
         import tpack

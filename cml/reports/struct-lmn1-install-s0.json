@@ -1,0 +1,19 @@
+{
+ "pack": "runs/a02-256/artifacts/pack.bin",
+ "spans": 256,
+ "byte_only": false,
+ "factor": false,
+ "modern": false,
+ "dropout": 0.0,
+ "rope": false,
+ "params": 4929536,
+ "train_tokens": 22045048,
+ "test_tokens": 528664,
+ "val_bits_per_token": 1.954484892642035,
+ "val_bits_per_byte": 1.3653955341825443,
+ "roundtrip": true,
+ "digest": "05dc8225931ea33bc5c9797c80f0decceb4e7bfc471aa3e245be850c950ac059",
+ "seconds": 16.37195897102356,
+ "seed": 0,
+ "init": "runs/struct-lm-a0-byte-s0"
+}

@@ -46,6 +46,16 @@ def decode(ids: list[int] | torch.Tensor, units: tuple[bytes, ...]) -> bytes:
     return bytes(out)
 
 
+def pack_embedding(weight: torch.Tensor, units: tuple[bytes, ...]) -> torch.Tensor:
+    """Seed span rows from the mean of their constituent byte rows."""
+    nspans = len(units)
+    out = weight.new_zeros(nspans + weight.shape[0], weight.shape[1])
+    out[nspans:] = weight
+    for i, unit in enumerate(units):
+        out[i] = weight[list(unit)].mean(0)
+    return out
+
+
 def byte_stream(data: bytes) -> torch.Tensor:
     return torch.from_numpy(np.frombuffer(data, dtype=np.uint8).astype(np.int64))
 
@@ -392,6 +402,8 @@ def run(
     modern: bool = False,
     dropout: float = 0.0,
     rope: bool = False,
+    init: Path | None = None,
+    freeze: bool = False,
 ) -> int:
     torch.manual_seed(seed)
     units = tuple(e.data for e in cml.read_pack(pack_path))
@@ -414,6 +426,23 @@ def run(
         model = DropTrunk(vocab, d, layers, heads, seq, dropout)
     else:
         model = cml.Trunk(vocab, d, layers, heads, seq)
+    if init is not None:
+        base = torch.load(init / "model.pt", map_location="cpu", weights_only=False)
+        cfg = base["cfg"]
+        if not cfg.get("byte_only"):
+            raise SystemExit("struct-lm --init: the base run must be byte-only")
+        arch = (cfg["d"], cfg["layers"], cfg["heads"], cfg["seq"])
+        if arch != (d, layers, heads, seq):
+            raise SystemExit("struct-lm --init: pass the base d/layers/heads/seq")
+        if factor or modern or rope or dropout:
+            raise SystemExit("struct-lm --init: the plain flat trunk only")
+        fresh = dict(model.state_dict())
+        for key, value in base["state"].items():
+            fresh[key] = pack_embedding(value, units) if key == "tok.weight" else value
+        model.load_state_dict(fresh)
+    if freeze:
+        for name, param in model.named_parameters():
+            param.requires_grad = name == "tok.weight"
     model = model.cuda()
     label = "bytes" if byte_only else f"pack-{nspans}+bytes"
     win = "factor" if factor else "flat"
@@ -458,6 +487,8 @@ def run(
             "rope": rope,
             "prompt": prompt.decode("utf-8", "replace"),
             "seed": seed,
+            "init": str(init) if init is not None else None,
+            "freeze": freeze,
         }
         torch.save({"cfg": cfg, "state": model.state_dict()}, run_dir / "model.pt")
         cml.write_json(run_dir / "config.json", cfg)
@@ -498,6 +529,10 @@ def run(
         f"Took {secs:.0f} s on one GPU.",
         "",
     ]
+    if freeze:
+        lines.insert(3, "- selector fit: trunk frozen; embedding/head trains")
+    if init is not None:
+        lines.insert(3, f"- installed from `{init}`: span rows seeded from bytes")
     text = "\n".join(lines)
     cml.write_text(cml.REPORTS / f"STRUCT-LM{tag}.md", text)
     cml.write_json(
@@ -519,6 +554,8 @@ def run(
             "digest": digest,
             "seconds": secs,
             "seed": seed,
+            "init": str(init) if init is not None else None,
+            "freeze": freeze,
         },
     )
     print(text)
