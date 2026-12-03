@@ -20,10 +20,12 @@ remote push.
 - **N3 at A: PASS.** The same pack, both seeds; both gain >50% of the
   trained gain.
 - **B path: text corpus + pack induction shipped.** `struct-lm --corpus`
-  and `struct-pack` work. Smoke at 2 MB train / 200 KB tail, 500 steps:
-  pack `3.2748` vs byte `3.6178`, charged `3.2943` (`−0.3235`); exact.
-  This is a smoke, not B. B's 20M / 100 MB A0/A1 arms are now runnable
-  (~2-3 h, 2 seeds); `bpe-lm` and text `copy-lm` remain.
+  and `struct-pack` work. A 2 MB smoke won (`3.2748` vs `3.6178`;
+  charged `−0.3235`), but the **5M / 9 MB / 1 MB text A pilot (2 seeds)
+  FAILED**: pack `1.8672 / 1.8696` vs byte `1.8557 / 1.8594`; charged
+  `+0.0158 / +0.0145`. The 2 MB win does not survive 9 MB; the text data
+  wall is real at 5M. B's 20M / 100 MB A0/A1 are still the decisive
+  test; `bpe-lm` and text `copy-lm` remain.
 
 The bet, unchanged:
 
@@ -120,6 +122,7 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | pack-256 LM, 5.13M / 32 MB | **1.2643 vs 1.3273 payload (−0.063)**; charged −0.0615 | `STRUCT-LMpack-256.md` |
 | event pack, 200 KB | 1.8394 vs 1.1090 (**−0.7304**) | `LITERAL-LMarch-smoke.md` |
 | event pack, 28.3 MB | **0.7633 vs 0.7833 (+0.0200)** | `PACK-SELECT.md` |
+| struct pack text, 5M / 9 MB | 1.8672 vs 1.8557 (**+0.0115**); charged +0.0158 | `STRUCT-LMa1-text-9m-s0.md` |
 | copy LM, cross-repo | **+0.113…+0.138 exact next-byte**, precision 1.000, no training | `COPY-REPO-CROSS.md` |
 | 34 s replay fit | repo 1.6253 → 1.2866 (**−0.339**) | `RESULTS-ADAPT.md` |
 | decisions/byte, 512 pack | **0.577**; 1.73× fewer steps | `POINTER-CODEC-a512.md` |
@@ -129,6 +132,8 @@ Three facts decide the route:
 1. **Every negative is at 7-10 MB.** The same mechanism passes at
    28 MB and the pack LM wins at 32 MB. The wall is data, not
    architecture — so move 7 MB → 100 MB, not 7 MB → 1B tokens first.
+   The text pilot confirms it: the 2 MB pack win (`−0.3235`) becomes
+   `+0.0158` charged at 9 MB.
 2. **The positive is a compute multiplier.** 0.577 decisions/byte at a
    512 pack; 1,024-4,096 spans may reach 0.35-0.5, i.e. 2-3× more bytes
    per FLOP at equal compute. That is the mechanism to scale.
@@ -279,6 +284,13 @@ pack `3.2748` vs byte `3.6178`; charged `3.2943` (`−0.3235`); exact.
 This validates `--corpus` + `struct-pack`; it is not the 20M / 100 MB
 rung. Reports: `STRUCT-LMb1-text-smoke.md`, `STRUCT-LMb0-text-smoke.md`.
 
+**Text A pilot (5M / 9 MB / 1 MB, 2 seeds, 10k steps).** Pack
+`1.8672 / 1.8696` vs byte `1.8557 / 1.8594`; charged `+0.0158 /
++0.0145`. The 2 MB win is small-data; at 9 MB the byte model catches
+up. This is a negative at the text data wall at 5M, not B. Reports:
+`STRUCT-LMa1-text-9m-s0.md`, `...-s1.md`, `STRUCT-LMa0-text-9m-s0.md`,
+`...-s1.md`.
+
 ```bash
 cd cml
 uv run cml struct-pack --corpus enwik8_100m --train-bytes 100000000 \
@@ -410,7 +422,8 @@ N1 PASS only at 5k. The seed-0 rerun reproduced the earlier result; the
 smoke-tested:
 
 - `struct-lm --corpus` holds out the tail; `struct-pack` induces the
-  text pack. B's A0/A1 arms are runnable (~2-3 h, 2 seeds).
+  text pack. The 5M / 9 MB text pilot is negative (+0.0158 charged);
+  B's 20M / 100 MB is still the decisive test (~2-3 h, 2 seeds).
 - `bpe-lm` and a text `copy-lm` do not exist yet; they are the paper's
   context arms, not the reversal test.
 
