@@ -17,6 +17,13 @@ def test_span_token_expands_to_bytes() -> None:
     assert structlm.decode(ids, units) == b"abcx"
 
 
+def test_text_split_holds_out_tail() -> None:
+    raw = bytes(range(100))
+    train, test = structlm.split_text(raw, 10)
+    assert train == raw[:90]
+    assert test == raw[90:]
+
+
 def test_pack_embedding_seeds_span_rows_from_bytes() -> None:
     weight = torch.arange(12, dtype=torch.float32).reshape(4, 3)
     units = (b"\x00\x01", b"\x02\x03")

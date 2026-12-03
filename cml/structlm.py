@@ -56,6 +56,12 @@ def pack_embedding(weight: torch.Tensor, units: tuple[bytes, ...]) -> torch.Tens
     return out
 
 
+def split_text(raw: bytes, test_bytes: int) -> tuple[bytes, bytes]:
+    """Hold out the tail; cap the holdout at one tenth of the stream."""
+    n = min(test_bytes, max(1, len(raw) // 10))
+    return raw[:-n], raw[-n:]
+
+
 def byte_stream(data: bytes) -> torch.Tensor:
     return torch.from_numpy(np.frombuffer(data, dtype=np.uint8).astype(np.int64))
 
@@ -380,6 +386,33 @@ def generate(
     return bytes(out) if byte_only else decode(out, units)
 
 
+def induce(
+    corpus_name: str = "enwik8_100m",
+    train_bytes: int = 100_000_000,
+    test_bytes: int = 10_000_000,
+    units: int = 256,
+    min_count: int = 16,
+    out: Path = Path("runs/a02-256-text"),
+) -> int:
+    """Induce a text pack on the train split; the tail is the test."""
+    raw = cml.corpus_bytes(corpus_name)
+    train, test = split_text(raw, test_bytes)
+    cfg = cml.Config(
+        corpus=corpus_name,
+        stream_bytes=len(raw),
+        val_bytes=len(test),
+        dict_size=units,
+        min_count=min_count,
+    )
+    pack, size, _ = cml.load_pack(cfg, train[:train_bytes], out)
+    print(
+        f"struct-pack: {len(pack.entries)} spans / {size:,} B; "
+        f"train {min(len(train), train_bytes):,} B / test {len(test):,} B; {out}",
+        flush=True,
+    )
+    return 0
+
+
 def run(
     pack_path: Path,
     train_bytes: int = 32_000_000,
@@ -404,13 +437,18 @@ def run(
     rope: bool = False,
     init: Path | None = None,
     freeze: bool = False,
+    corpus_name: str = "code",
 ) -> int:
     torch.manual_seed(seed)
     units = tuple(e.data for e in cml.read_pack(pack_path))
     nspans = len(units)
-    corpus = cml.code_scale_corpus(48_000_000)
-    train_data = corpus.train[:train_bytes]
-    test_data = corpus.test[:test_bytes]
+    if corpus_name == "code":
+        corpus = cml.code_scale_corpus(48_000_000)
+        train_data = corpus.train[:train_bytes]
+        test_data = corpus.test[:test_bytes]
+    else:
+        train_data, test_data = split_text(cml.corpus_bytes(corpus_name), test_bytes)
+        train_data = train_data[:train_bytes]
     tr_ids = byte_stream(train_data) if byte_only else encode(train_data, units)
     te_ids = byte_stream(test_data) if byte_only else encode(test_data, units)
     seq = max(2, min(seq, tr_ids.numel() - 1))
@@ -489,6 +527,7 @@ def run(
             "seed": seed,
             "init": str(init) if init is not None else None,
             "freeze": freeze,
+            "corpus": corpus_name,
         }
         torch.save({"cfg": cfg, "state": model.state_dict()}, run_dir / "model.pt")
         cml.write_json(run_dir / "config.json", cfg)
@@ -497,6 +536,7 @@ def run(
         "# Structural LM: pack-token generation",
         "",
         f"- pack `{pack_path}`: {nspans:,} spans; vocab {vocab}",
+        f"- corpus `{corpus_name}`: train {len(train_data):,} B / test {n:,} B",
         f"- {'byte-only control' if byte_only else 'span + byte tokens'}, "
         f"{win} head, d{d} x {layers} x {heads}, seq {seq}, batch {batch}, "
         f"{steps} steps, seed {seed}",
@@ -556,6 +596,7 @@ def run(
             "seed": seed,
             "init": str(init) if init is not None else None,
             "freeze": freeze,
+            "corpus": corpus_name,
         },
     )
     print(text)

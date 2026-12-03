@@ -19,10 +19,11 @@ remote push.
   claim is dead; the pack install costs ~90-110 s (5k steps).
 - **N3 at A: PASS.** The same pack, both seeds; both gain >50% of the
   trained gain.
-- **B is next, not run.** Three surfaces are missing: a struct-lm
-  `--corpus` over the 100 MB text split, a `bpe-lm` baseline, and a text
-  `copy-lm`. The A bpb win justifies B; the 20M / 100 MB reversal is
-  still the decisive experiment.
+- **B path: text corpus + pack induction shipped.** `struct-lm --corpus`
+  and `struct-pack` work. Smoke at 2 MB train / 200 KB tail, 500 steps:
+  pack `3.2748` vs byte `3.6178`, charged `3.2943` (`−0.3235`); exact.
+  This is a smoke, not B. B's 20M / 100 MB A0/A1 arms are now runnable
+  (~2-3 h, 2 seeds); `bpe-lm` and text `copy-lm` remain.
 
 The bet, unchanged:
 
@@ -273,30 +274,38 @@ The four arms at 20M, equal FLOPs, 2 seeds: A0 dense byte, A1 pack-256,
 A2 pack + frozen copy, A3 BPE at equal tokens. Gate: A1/A2 ≥0.03 bpb
 better on code and ≥0.01 on text; A2 exact; parse ≥ A0.
 
+**Text smoke (not B).** 2 MB train / 200 KB tail, 500 steps, d256 l6:
+pack `3.2748` vs byte `3.6178`; charged `3.2943` (`−0.3235`); exact.
+This validates `--corpus` + `struct-pack`; it is not the 20M / 100 MB
+rung. Reports: `STRUCT-LMb1-text-smoke.md`, `STRUCT-LMb0-text-smoke.md`.
+
 ```bash
 cd cml
+uv run cml struct-pack --corpus enwik8_100m --train-bytes 100000000 \
+  --test-bytes 10000000 --units 256 --min-count 16 \
+  --out runs/a02-256-text
 for s in 0 1; do
   uv run cml struct-lm --corpus enwik8_100m \
-    --pack runs/a02-256/artifacts/pack.bin --train-bytes 100000000 \
+    --pack runs/a02-256-text/artifacts/pack.bin --train-bytes 100000000 \
     --test-bytes 10000000 --d 384 --layers 8 --rope --dropout 0.1 \
-    --steps 6000 --batch 32 --seq 512 --seed $s --tag b1-p256
+    --steps 6000 --batch 32 --seq 512 --seed $s --tag b1-text-s$s
   uv run cml struct-lm --corpus enwik8_100m --byte-only \
     --train-bytes 100000000 --test-bytes 10000000 --d 384 --layers 8 \
-    --rope --dropout 0.1 --steps 6000 --seed $s --tag b0-byte
-  uv run cml copy-lm --corpus enwik8_100m --pack runs/a02-256/artifacts/pack.bin \
+    --rope --dropout 0.1 --steps 6000 --batch 32 --seq 512 --seed $s \
+    --tag b0-text-s$s
+  uv run cml copy-lm --corpus enwik8_100m \
+    --pack runs/a02-256-text/artifacts/pack.bin \
     --joint --verify-topk 8 --steps 6000 --seed $s --tag b2-copy
   uv run cml bpe-lm --corpus enwik8_100m --vocab cl100k_base \
     --params 20000000 --steps 6000 --seed $s --tag b3-bpe
 done
 ```
 
-- `--corpus enwik8_100m` is the new 100 MB text path (~30 LOC); the
-  cache already holds the file. For code, the 32 MB `site-packages`
-  corpus is local; run the same arms there if the text gate is mixed.
-- The 256 pack is code-derived. For the text headline, induce a text pack
-  first (`cml packs --corpus enwik8_10m --bytes 100000000 --spans 256`)
-  and use it in both arms; the code pack on text is the cross-domain
-  control, not the text result. Report which pack each arm used.
+- `--corpus enwik8_100m` holds out the tail 10 MB as the test and caps
+  the holdout at 10%; the train split is 90 MB. The text pack is induced
+  on that train split, not the code pack.
+- The A0/A1 pair is the reversal test; `copy-lm` and `bpe-lm` are the
+  paper's context arms and do not exist yet.
 - B is the decisive experiment: 3.5 h, no download, 2 seeds. If B
   passes, C is the scaling law; if B fails, the reversal is real and the
   scale branch is closed at 20M / 100 MB.
@@ -397,22 +406,21 @@ negative.
 
 A is done (2 seeds, 32 MB, one 3080): bpb PASS, N4 PASS, N3 PASS at A,
 N1 PASS only at 5k. The seed-0 rerun reproduced the earlier result; the
-1k pack install is the negative. B is next, but three surfaces do not
-exist yet:
+1k pack install is the negative. B's text path is shipped and
+smoke-tested:
 
-1. `struct-lm --corpus enwik8_100m`: split the cached 100 MB file into
-   ~90 MB train / 10 MB test; `corpus_bytes` already reads it.
-2. `bpe-lm`: a matched 20M BPE LM at equal tokens. No implementation.
-3. `copy-lm --corpus`: the copy arm over text. The current command takes
-   a pointer run, not a corpus.
+- `struct-lm --corpus` holds out the tail; `struct-pack` induces the
+  text pack. B's A0/A1 arms are runnable (~2-3 h, 2 seeds).
+- `bpe-lm` and a text `copy-lm` do not exist yet; they are the paper's
+  context arms, not the reversal test.
 
-B is the four-arm screen at 20M / 100 MB, ~3.5 h, 2 seeds; it is the
-decisive reversal test. Do not start C-E before B returns. N2 (deletable)
-and N3 (shareable) run with B; N1's install budget is 5k steps, not 34 s.
+Run B's A0/A1 now; add the context arms before the text-parity claim.
+N2 (deletable) and N3 (shareable) run with B; N1's install budget is
+5k steps, not 34 s. Do not start C-E before B returns.
 
 ```bash
 # A (done): see §5; reports are committed.
-# B (next): after the three surfaces land.
+# B (next): see §5; A0/A1 are runnable now.
 ```
 
 One sentence: **the pack buys 1.7-3× more bytes per FLOP; test the

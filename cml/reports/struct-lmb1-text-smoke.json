@@ -1,0 +1,21 @@
+{
+ "pack": "runs/a02-256-text-smoke/artifacts/pack.bin",
+ "spans": 256,
+ "byte_only": false,
+ "factor": false,
+ "modern": false,
+ "dropout": 0.0,
+ "rope": false,
+ "params": 4929536,
+ "train_tokens": 1209232,
+ "test_tokens": 122160,
+ "val_bits_per_token": 5.36153303715517,
+ "val_bits_per_byte": 3.2748243790943783,
+ "roundtrip": true,
+ "digest": "fe467a960bce02b692462fd58b9147fa30bc871a392b05dd02f6a5b42cbae6d5",
+ "seconds": 15.448013544082642,
+ "seed": 0,
+ "init": null,
+ "freeze": false,
+ "corpus": "enwik8_10m"
+}

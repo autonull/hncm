@@ -9730,6 +9730,11 @@ def main(argv: list[str] | None = None) -> int:
     ll.add_argument("--curve", action="store_true")
     sl = sub.add_parser("struct-lm")
     sl.add_argument(
+        "--corpus",
+        default="code",
+        choices=("code", "enwik8_10m", "enwik8_100m"),
+    )
+    sl.add_argument(
         "--pack", type=Path, default=Path("runs/a02-256/artifacts/pack.bin")
     )
     sl.add_argument("--train-bytes", type=int, default=32_000_000)
@@ -9756,6 +9761,15 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument(
         "--freeze-trunk", action="store_true", help="fit the embedding only"
     )
+    spk = sub.add_parser("struct-pack")
+    spk.add_argument(
+        "--corpus", default="enwik8_100m", choices=("enwik8_10m", "enwik8_100m")
+    )
+    spk.add_argument("--train-bytes", type=int, default=100_000_000)
+    spk.add_argument("--test-bytes", type=int, default=10_000_000)
+    spk.add_argument("--units", type=int, default=256)
+    spk.add_argument("--min-count", type=int, default=16)
+    spk.add_argument("--out", type=Path, default=Path("runs/a02-256-text"))
     tpp = sub.add_parser("tpack")
     tpp.add_argument("--repo", type=Path, default=Path("."))
     tpp.add_argument("--out", type=Path, default=Path("/tmp/cml.tpack"))
@@ -10370,6 +10384,13 @@ def main(argv: list[str] | None = None) -> int:
             a.rope,
             a.init,
             a.freeze_trunk,
+            a.corpus,
+        )
+    if a.cmd == "struct-pack":
+        import structlm
+
+        return structlm.induce(
+            a.corpus, a.train_bytes, a.test_bytes, a.units, a.min_count, a.out
         )
     if a.cmd == "tpack":
         import tpack
