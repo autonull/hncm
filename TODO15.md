@@ -26,7 +26,11 @@ remote push.
   `1.1183 / 1.1188`; charged `−0.0531 / −0.0533` (5,967 B pack).
   The 5M / 9 MB text pilot was negative (`+0.0158`): the reversal is
   parameter-scale dependent. B took ~27 min, not 3.5 h. A2 (frozen copy)
-  and A3 (BPE) still missing; C needs explicit approval.
+  and A3 (BPE) still missing.
+- **C pilot (500M tok, 1 seed, text): the gap shrinks.** Pack `1.2821`
+  vs byte `1.3396`; charged `−0.0571` (B was `−0.0949`). 5× tokens close
+  40% of the gap; the data scaling law is not supported. Full C (1B) is
+  unrun; the paper is A+B unless it reverses the trend.
 
 The bet, unchanged:
 
@@ -92,7 +96,7 @@ codec, and its deletion switch at once. That is the paper.
 |---|---:|---:|---:|---:|---:|---|---:|---|
 | **A** | 5M | 32 MB code | 32 MB (1 epoch) | 2.5e15 | 8 | 1×3080 | **~30 min** | charged ≥0.03 |
 | **B** | 20M | 100 MB text + 32 MB code | ~98M tok (1 epoch) | 1.2e16 | 8 | 1×3080 | **~2.7 h** | ≥0.03 code / ≥0.01 text |
-| **C** | 20M | 100 MB | 1B tok (10 epochs) | 1.2e17 | 4 | 1×3080 | **~13 h** | the gap grows; text parity |
+| **C** | 20M | 100 MB | 1B tok (10 epochs) | 1.2e17 | 4 | 1×3080 | **~2.3 h at 1 seed** (measured, not 13 h) | the gap grows; text parity |
 | **D** | 300M | 100 MB | 8B tok | 1.4e19 | 4 | 8×A100 | **~16 h / ~$300** | ≥0.05 / ≥0.02 |
 | **E** | 1B | 4 GB (download) | 20B tok | 1.2e20 | 4 | 8×A100 | **~5.5 d / ~$1-2k** | match BPE text; beat code |
 
@@ -126,6 +130,7 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | struct pack text, 5M / 9 MB | 1.8672 vs 1.8557 (**+0.0115**); charged +0.0158 | `STRUCT-LMa1-text-9m-s0.md` |
 | struct pack text, 20M / 90 MB | **1.4732 vs 1.5685 (−0.0953)**; charged −0.0949 | `STRUCT-LMb1-text-s0.md` |
 | struct pack code, 20M / 32 MB | **1.0637 vs 1.1183 (−0.0546)**; charged −0.0531 | `STRUCT-LMb1-code-s0.md` |
+| struct pack text, 20M / 500M tok | 1.2821 vs 1.3396 (**−0.0575**); charged −0.0571 | `STRUCT-LMc1-text-500m-s0.md` |
 | copy LM, cross-repo | **+0.113…+0.138 exact next-byte**, precision 1.000, no training | `COPY-REPO-CROSS.md` |
 | 34 s replay fit | repo 1.6253 → 1.2866 (**−0.339**) | `RESULTS-ADAPT.md` |
 | decisions/byte, 512 pack | **0.577**; 1.73× fewer steps | `POINTER-CODEC-a512.md` |
@@ -353,9 +358,17 @@ gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
 
 ### C-E (only after the previous pass)
 
-- **C (13 h):** the same 20M, 1B tokens on the 100 MB unique text
-  (10 epochs); the gap should grow from B. If it does not, the data wall
-  is not the whole story; report it.
+- **C (~2.3 h at one seed, measured):** the same 20M, 1B tokens on the
+  100 MB unique text (10 epochs); the gap should grow from B. If it does
+  not, the data wall is not the whole story; report it. B processed 98M
+  tokens in ~400 s, so 1B is ~68 min per arm (~2.3 h for two arms, one
+  seed; ~4.5 h for two seeds), not 13 h. The C pilot is 500M tokens at
+  one seed (~68 min for two arms).
+
+**C pilot (500M tok, 1 seed, 2 arms).** Pack `1.2821` vs byte `1.3396`;
+charged `−0.0571`, down from B's `−0.0949`. 5× tokens close 40% of the
+gap; the full 1B run is unrun. If the trend holds, C fails: no data
+scaling law, the paper is A+B.
 - **D (16 h, 8×A100):** 300M, 8B tokens on 100 MB; gate ≥0.05 code /
   ≥0.02 text; requires explicit approval.
 - **E (5.5 d, 8×A100):** 1B, 20B tokens on 4 GB unique (the only
@@ -378,7 +391,7 @@ gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
 |---|---|
 | A pass | the pack is charged-positive at 5M / 32 MB; the first charged LM win; N1 passes only at 5k, not 1k; N4 passes |
 | B pass | the 20M reversal flips at 90-100 MB: text −0.095, code −0.053 charged; the data wall is causal |
-| C pass | the data scaling law is real at fixed parameters; the paper's core |
+| C pass | the data scaling law is real at fixed parameters; the paper's core. **Pilot fails:** the gap falls `−0.0949 → −0.0571` at 5× tokens; full C (1B) unrun |
 | D pass | a 300M byte-native LM beats a dense byte LM and matches BPE at equal compute |
 | E pass | **the breakthrough:** a 1B byte-native LM matches BPE on text and beats it on code, with exact copy |
 | N1 pass | the pack is portable: a 5k-step fit into a no-pack model recovers ≥50% of the trained gain; a 1k fit does not |
@@ -442,9 +455,13 @@ B took 27 min on one 3080, not 3.5 h. The 5M / 9 MB text pilot was
 `+0.0158`: the reversal is parameter-scale dependent, not a 2 MB
 artifact.
 
-The next rung is C (20M, 1B tokens on 100 MB unique, ~13 h); it needs
-explicit approval. Before the paper: A2 (frozen copy) and A3 (BPE) do not
-exist; `bpe-lm` and text `copy-lm` are the same gap. D-E stay closed.
+The next rung is C (20M, 1B tokens on 100 MB unique; measured ~2.3 h at
+one seed, not 13 h); it needs explicit approval, and the 500M-token pilot
+says it is likely negative: the gap shrank from `−0.0949` (B) to `−0.0571`
+(5× tokens). Unless the full 1B reverses that trend, the paper is A+B and
+the scale branch is closed. Before the paper: A2 (frozen copy) and A3 (BPE)
+do not exist; `bpe-lm` and text `copy-lm` are the same gap. D-E stay
+closed.
 
 N1's install budget is 5k steps, not 34 s; N2/N3 remain unrun.
 
