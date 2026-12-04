@@ -56,6 +56,20 @@ def pack_embedding(weight: torch.Tensor, units: tuple[bytes, ...]) -> torch.Tens
     return out
 
 
+def nested(
+    logits: torch.Tensor,
+    targets: torch.Tensor,
+    n_model: int,
+    n_eval: int,
+    n_bytes: int = 256,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Restrict a model's logits to a nested eval pack and remap targets."""
+    is_byte = targets >= n_eval
+    target = torch.where(is_byte, n_model + (targets - n_eval), targets)
+    keep = torch.cat((torch.arange(n_eval), torch.arange(n_model, n_model + n_bytes)))
+    return logits[..., keep], target
+
+
 def freeze_trunk(model: nn.Module) -> None:
     """Freeze θ; only the embedding/head (ψ) is writable."""
     for name, param in model.named_parameters():

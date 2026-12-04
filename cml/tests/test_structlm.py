@@ -24,6 +24,13 @@ def test_text_split_holds_out_tail() -> None:
     assert test == raw[90:]
 
 
+def test_nested_rows_remap_the_eval_pack() -> None:
+    logits = torch.arange(8.0).reshape(1, 8)
+    rows, targets = structlm.nested(logits, torch.tensor([0, 2, 1, 3]), 4, 2, n_bytes=4)
+    assert rows.tolist() == [[0.0, 1.0, 4.0, 5.0, 6.0, 7.0]]
+    assert targets.tolist() == [0, 4, 1, 5]
+
+
 def test_freeze_trunk_leaves_only_the_embedding_writable() -> None:
     model = torch.nn.Module()
     model.tok = torch.nn.Embedding(4, 2)
