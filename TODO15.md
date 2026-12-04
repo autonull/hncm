@@ -19,13 +19,14 @@ remote push.
   claim is dead; the pack install costs ~90-110 s (5k steps).
 - **N3 at A: PASS.** The same pack, both seeds; both gain >50% of the
   trained gain.
-- **B path: text corpus + pack induction shipped.** `struct-lm --corpus`
-  and `struct-pack` work. A 2 MB smoke won (`3.2748` vs `3.6178`;
-  charged `−0.3235`), but the **5M / 9 MB / 1 MB text A pilot (2 seeds)
-  FAILED**: pack `1.8672 / 1.8696` vs byte `1.8557 / 1.8594`; charged
-  `+0.0158 / +0.0145`. The 2 MB win does not survive 9 MB; the text data
-  wall is real at 5M. B's 20M / 100 MB A0/A1 are still the decisive
-  test; `bpe-lm` and text `copy-lm` remain.
+- **B: PASS at 2 seeds, text and code.** 20M, 6000 steps.
+  text 90 MB / 10 MB tail: pack `1.4732 / 1.4661` vs byte
+  `1.5685 / 1.5595`; charged `−0.0949 / −0.0930` (4,754 B pack).
+  code 32 MB / 756,752 B: pack `1.0637 / 1.0640` vs byte
+  `1.1183 / 1.1188`; charged `−0.0531 / −0.0533` (5,967 B pack).
+  The 5M / 9 MB text pilot was negative (`+0.0158`): the reversal is
+  parameter-scale dependent. B took ~27 min, not 3.5 h. A2 (frozen copy)
+  and A3 (BPE) still missing; C needs explicit approval.
 
 The bet, unchanged:
 
@@ -123,6 +124,8 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | event pack, 200 KB | 1.8394 vs 1.1090 (**−0.7304**) | `LITERAL-LMarch-smoke.md` |
 | event pack, 28.3 MB | **0.7633 vs 0.7833 (+0.0200)** | `PACK-SELECT.md` |
 | struct pack text, 5M / 9 MB | 1.8672 vs 1.8557 (**+0.0115**); charged +0.0158 | `STRUCT-LMa1-text-9m-s0.md` |
+| struct pack text, 20M / 90 MB | **1.4732 vs 1.5685 (−0.0953)**; charged −0.0949 | `STRUCT-LMb1-text-s0.md` |
+| struct pack code, 20M / 32 MB | **1.0637 vs 1.1183 (−0.0546)**; charged −0.0531 | `STRUCT-LMb1-code-s0.md` |
 | copy LM, cross-repo | **+0.113…+0.138 exact next-byte**, precision 1.000, no training | `COPY-REPO-CROSS.md` |
 | 34 s replay fit | repo 1.6253 → 1.2866 (**−0.339**) | `RESULTS-ADAPT.md` |
 | decisions/byte, 512 pack | **0.577**; 1.73× fewer steps | `POINTER-CODEC-a512.md` |
@@ -291,6 +294,24 @@ up. This is a negative at the text data wall at 5M, not B. Reports:
 `STRUCT-LMa1-text-9m-s0.md`, `...-s1.md`, `STRUCT-LMa0-text-9m-s0.md`,
 `...-s1.md`.
 
+**B text (20M / 90 MB / 10 MB, 2 seeds, 6000 steps).** Pack
+`1.4732 / 1.4661` vs byte `1.5685 / 1.5595`; charged `−0.0949 /
+−0.0930`. **PASS** (gate ≥0.01). The 5M pilot failed, so the text
+reversal is parameter-scale dependent; the data wall alone does not
+decide it. Reports: `STRUCT-LMb1-text-s0.md`, `...-s1.md`,
+`STRUCT-LMb0-text-s0.md`, `...-s1.md`.
+
+**B code (20M / 32 MB / 756,752 B, 2 seeds, 6000 steps).** Pack
+`1.0637 / 1.0640` vs byte `1.1183 / 1.1188`; charged `−0.0531 /
+−0.0533`. **PASS** (gate ≥0.03). Reports: `STRUCT-LMb1-code-s0.md`,
+`...-s1.md`, `STRUCT-LMb0-code-s0.md`, `...-s1.md`.
+
+**B verdict: PASS.** Text `−0.0949 / −0.0930` (gate ≥0.01), code
+`−0.0531 / −0.0533` (gate ≥0.03), 2 seeds, both exact. A2/A3 were not
+run; the plan's A1/A2 disjunction passes on A1. B cost ~27 min on one
+3080, not 3.5 h. The `d384 l8` preset is **14.4M** params, not 20M; pack
+and byte are matched, but the rung is 72% of its nominal target.
+
 ```bash
 cd cml
 uv run cml struct-pack --corpus enwik8_100m --train-bytes 100000000 \
@@ -356,7 +377,7 @@ gate: both seeds gain ≥50% of the pack's own gain. That is the sharing test.
 | Result | Claim |
 |---|---|
 | A pass | the pack is charged-positive at 5M / 32 MB; the first charged LM win; N1 passes only at 5k, not 1k; N4 passes |
-| B pass | the 20M reversal flips at 100 MB; the data wall is causal |
+| B pass | the 20M reversal flips at 90-100 MB: text −0.095, code −0.053 charged; the data wall is causal |
 | C pass | the data scaling law is real at fixed parameters; the paper's core |
 | D pass | a 300M byte-native LM beats a dense byte LM and matches BPE at equal compute |
 | E pass | **the breakthrough:** a 1B byte-native LM matches BPE on text and beats it on code, with exact copy |
@@ -378,7 +399,7 @@ vocabulary, and that is still novel.
 |---|---|---|
 | 1 GPU-day at 20M / 1B before the reversal test | 3.5 h at 20M / 100 MB at the exact reversal point | **~7×** |
 | 4 GB download as a prerequisite | 100 MB text + 32 MB code, cached | **removes the network dependency** |
-| 4-arm screen at 1B tokens | 4-arm screen at 5M/32 MB and 20M/100 MB | **~9×** |
+| 4-arm screen at 1B tokens (est. 3.5 h for B) | 4-arm B screen measured at **27 min** on one 3080 | **~8×** |
 | copy head trained at A/B | frozen at A/B; trained at C+ only | saves a full arm |
 | BPE at every rung | BPE at B, D, E only | ~20% |
 | generation eval at A/B | parse + exact at A/B; HumanEval at C+ | saves hours |
@@ -416,20 +437,16 @@ negative.
 
 ## 11. The next action (one block)
 
-A is done (2 seeds, 32 MB, one 3080): bpb PASS, N4 PASS, N3 PASS at A,
-N1 PASS only at 5k. The seed-0 rerun reproduced the earlier result; the
-1k pack install is the negative. B's text path is shipped and
-smoke-tested:
+A and B are done (2 seeds): text `−0.0949` charged, code `−0.0531`.
+B took 27 min on one 3080, not 3.5 h. The 5M / 9 MB text pilot was
+`+0.0158`: the reversal is parameter-scale dependent, not a 2 MB
+artifact.
 
-- `struct-lm --corpus` holds out the tail; `struct-pack` induces the
-  text pack. The 5M / 9 MB text pilot is negative (+0.0158 charged);
-  B's 20M / 100 MB is still the decisive test (~2-3 h, 2 seeds).
-- `bpe-lm` and a text `copy-lm` do not exist yet; they are the paper's
-  context arms, not the reversal test.
+The next rung is C (20M, 1B tokens on 100 MB unique, ~13 h); it needs
+explicit approval. Before the paper: A2 (frozen copy) and A3 (BPE) do not
+exist; `bpe-lm` and text `copy-lm` are the same gap. D-E stay closed.
 
-Run B's A0/A1 now; add the context arms before the text-parity claim.
-N2 (deletable) and N3 (shareable) run with B; N1's install budget is
-5k steps, not 34 s. Do not start C-E before B returns.
+N1's install budget is 5k steps, not 34 s; N2/N3 remain unrun.
 
 ```bash
 # A (done): see §5; reports are committed.
