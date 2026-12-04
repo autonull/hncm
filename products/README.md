@@ -1,7 +1,7 @@
 # Products — the collection, the ledger, and the evaluation
 
-Status: 2026-11-30. One page for the whole collection: 17 product
-sheets, the fair-evaluation rules and matrix, the P0–P9 ledger of gates
+Status: 2026-12-04. One page for the whole collection: 18 product
+sheets, the fair-evaluation rules and matrix, the P0–P10 ledger of gates
 and claims, and the whole-line decision. `colib/README.md` is the goal
 and the technique; `colib/RESULTS-*.md` are the evidence.
 
@@ -16,7 +16,7 @@ baseline, cost, fair read, and evidence.
 | §2 | what is in the collection? |
 | §3 | what is each unit, baseline, and measured value? |
 | §4 | which product should I study for a given duty? |
-| §5 | what are the P0–P9 gates and claims? |
+| §5 | what are the P0–P10 gates and claims? |
 | §6 | what does the whole line say? |
 | §7 | what do we do next? |
 | §8 | how do I reproduce a comparison? |
@@ -83,16 +83,22 @@ They need a local run (`runs/` is gitignored); the recipes are in
 | pointer-novelty | [`pointer-novelty/`](pointer-novelty/README.md) | exact payload cost, 4.11 vs 1.59–1.81 OOD |
 | pointer-pack | [`pointer-pack/`](pointer-pack/README.md) | pack edits as data; retired ids never parse |
 
-### 2.3 Not productized
+### 2.3 The byte-native LM line (1)
+
+| product | directory | one line |
+|---|---|---|
+| struct-lm | [`struct-lm/`](struct-lm/README.md) | byte-native LM with a learned pack; charged −0.0949 text / −0.0531 code at 20M, 2 seeds; the C pilot shrinks the gap |
+
+### 2.4 Not productized
 
 | surface | why not |
 |---|---|
-| P0 equal-quality LM | falsified at 20M (code +0.123, text +0.127 charged bpb) |
+| P0 equal-quality pointer LM | falsified at 20M (code +0.123, text +0.127 charged bpb); the byte-native pack LM is P10 |
 | P5 fast decoder | 11,000x slower than zstd; no speed product |
 | P7 arity-n holes | gated by E1; no product without semantic generation |
 | P9 benchmark + paper | a publication, not a shipped surface |
 
-## 3. The matrix (17)
+## 3. The matrix (18)
 
 | product | kind | unit | measured | baseline | exact | cost | status |
 |---|---|---|---|---|---|---|---|
@@ -113,6 +119,7 @@ They need a local run (`runs/` is gitignored); the recipes are in
 | `pointer-adapt` | adaptation | payload bpb | repo **1.625 -> 1.287** (-21%); code -0.006 | the base run, no fit | yes | 34 s, 1k steps | shipped |
 | `pointer-novelty` | telemetry | payload bpb | **4.11** OOD vs 1.59-1.81 in-domain (2.27x) | in-domain slice | yes | one encode pass | shipped |
 | `pointer-pack` | data ops | retired ids / mismatches | 0 mismatches; retired ids never parse | none | yes | CPU | shipped |
+| `struct-lm` | research | charged bpb | text **1.4732** vs 1.5685; code **1.0637** vs 1.1183 | byte-only at equal params/data/steps | yes | GPU, ~27 min, 2 seeds | prototype; the C pilot shrinks the gap |
 
 ## 4. Study paths
 
@@ -127,9 +134,11 @@ They need a local run (`runs/` is gitignored); the recipes are in
 - **Can it generate or adapt?** `pointer-complete` (sound, statements
   after a fit), `pointer-adapt` (34 s domain fit), `copy-lm` and
   `template-pack` (research).
+- **Does a learned vocabulary win?** `struct-lm` (A+B pass, the C pilot
+  negative; text-domain-specific, generic on code).
 - **Is it a data edit?** `pointer-pack`, `template-pack` diff, `delta`.
 
-## 5. The ledger: P0–P9
+## 5. The ledger: P0–P10
 
 A product ships only when its acceptance gate passes on a fixed hold
 with a logged seed. Every product names its user, surface, acceptance
@@ -217,11 +226,23 @@ negatives, and the product claims: one benchmark with fixed splits,
 two seeds, equal-compute baselines. **Claim:** a new architecture, or
 a strong negative with reusable products.
 
+### P10 — Byte-native pack LM
+
+**Status:** prototype. **Gate:** A and B pass; the C pilot is negative.
+**Surface:** `cml struct-pack`, `cml struct-lm`. **Measured:** A 5M /
+32 MB code `1.2643` vs `1.3273` (charged `−0.0615`); B 20M / 14.4M
+params text `1.4732` vs `1.5685` (`−0.0949`), code `1.0637` vs `1.1183`
+(`−0.0531`), 2 seeds, exact. **Claim:** a learned pack vocabulary is a
+charged LM win at 20M on text and code; the gap shrinks at 5x tokens, so
+this is not a scale claim. The pack is text-domain-specific (`+0.0509` at
+matched 32 MB); on code it is generic (`+0.0033`).
+
 ### Harvest order
 
 | phase | ships | gate | status |
 |---|---|---|---|
 | now | P1 codec, P2 adapter, P3 provenance, P4 completion, P6 memory, P8 novelty | E0–E2 | shipped |
+| now | P10 struct-lm prototype | A+B pass; the C pilot negative | prototype |
 | E1 | P7 arity-n codec | G4 | gated |
 | E3 | P9 benchmark + paper | E3 + second seed | planned |
 
@@ -242,10 +263,18 @@ The line is **an exact, attributable concept memory over an installed
 pack: it codes, adapts, attributes, completes, and prices novelty with
 one cortex, one pack, and one forward pass.**
 
+The pack LM is a second, separate line: a byte-level transformer whose
+vocabulary is a learned pack. It passes at 20M on text and code; the C
+pilot shrinks the gap. The two lines share the pack format and the exact
+span expansion.
+
 What it is not:
 
-- Not a quality LM: parity is falsified at 20M (code +0.123, text
-  +0.127); free-running diverges in ~2 events.
+- Not a quality LM *for the pointer*: parity is falsified at 20M (code
+  +0.123, text +0.127); free-running diverges in ~2 events. The
+  byte-native pack LM is the exception: B passes at 20M (−0.0949 text,
+  −0.0531 code, 2 seeds); the C pilot shrinks the gap, so it is not a
+  scale claim.
 - Not compression: the pointer codec is 14.6% larger than xz and
   11,000x slower.
 - Not zero-shot: a new pack still needs a fit.
@@ -285,28 +314,40 @@ new research axis.**
 | P7 holes / E1 | +0.077 coverage is on record | gated; no product without semantic generation | **no** |
 | compression / speed | familiar products | 14.6% larger than xz, 11,000x slower; claims dead | **no** |
 
-The one open research question worth a budget is **data**: a 10x larger
-code corpus with the same 5.2M model, to test whether the 5M code win
-(−0.121 bpb) survives once the split cannot be memorised. One
-pre-registered experiment, same gates. Until then, the line ships as an
-exact memory.
+**P10 updates the decision.** The byte-native pack LM passes at 20M on
+text (`−0.0949`) and code (`−0.0531`), two seeds; the C pilot shrinks
+the gap, so the data axis is not a scaling law. The pack is
+text-domain-specific; on code it is generic.
+
+The one open research question worth a budget is still **data for the
+pointer**: a 10x larger code corpus with the same 5.2M model, to test
+whether the 5M code win (−0.121 bpb) survives once the split cannot be
+memorised. One pre-registered experiment, same gates. Until then, the
+line ships as an exact memory.
 
 ## 8. Reproduce a fair comparison
 
 ```bash
 cd cml
-uv run pytest tests -q                              # 120 tests
+uv run pytest tests -q                              # 122 tests
 uv run cml delta --bench --bytes 756752 --depth 128 --hunks 20
 uv run cml pointer-codec roundtrip --run concept-pointer-code-a512-s8000 \
   --in tests/test_mcp.py
 uv run cml pointer-gate --run concept-pointer-genstrip-a512-s3000 --prompts 20
 uv run cml pointer-adapt --steps 1000
 uv run cml pointer-novelty --in tests/test_mcp.py --baseline tests/test_mcp.py
+# the pack LM (P10)
+uv run cml struct-pack --corpus enwik8_100m --train-bytes 100000000 \
+  --test-bytes 10000000 --units 256 --min-count 16 --out runs/a02-256-text
+uv run cml struct-lm --corpus enwik8_100m \
+  --pack runs/a02-256-text/artifacts/pack.bin --train-bytes 100000000 \
+  --test-bytes 10000000 --d 384 --layers 8 --rope --dropout 0.1 \
+  --steps 6000 --batch 32 --seq 512 --seed 0 --tag b1-text-s0
 ```
 
 ## 9. Gaps
 
-- No single benchmark spans all 17; the units differ by design. The
+- No single benchmark spans all 18; the units differ by design. The
   matrix names the unit per product.
 - `copy-lm` and `template-pack` are prototypes with no shipped claim.
 - `pack-doctor` is a diagnostic, not a codec.
@@ -314,11 +355,15 @@ uv run cml pointer-novelty --in tests/test_mcp.py --baseline tests/test_mcp.py
 - `pointer-complete` has no byte-LM compile-rate baseline; the gate is
   soundness, not quality parity.
 - `log-delta` and `pointer-codec` are honest negatives on compression.
+- The pack LM (P10) has A+B at 2 seeds; the full C (1B) and A2/A3
+  (frozen copy, BPE) are unrun.
 
 ## 10. Claims we will not make
 
 - "Beats GPT" or any frontier-scale claim.
-- A text win before E3.
+- A *pointer* text win before E3. The pack LM's text win is P10 at 20M
+  / 90 MB; the C pilot shrinks the gap.
+- A scale claim from the pack LM before the full C (1B).
 - A compression ratio as the product.
 - A pack install result without a LoRA baseline and wall-clock.
 - A provenance claim without 100% tag coverage.
