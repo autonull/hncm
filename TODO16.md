@@ -25,6 +25,21 @@ the artifact (install, deletion, routing, exactness) is real. One 1B bet
 risks everything on the C curve, which is negative so far. Diversify:
 six bets, each cheap, each combinable.
 
+## 1b. The success tiers (usable → remarkable → breakthrough)
+
+| tier | requirements | status |
+|---|---|---|
+| **usable** | 1,024 pack, exact, 20M / 90 MB, charged ≤ byte −0.03; install 5k | **works, 1 seed** |
+| **remarkable** | 2 seeds at 1,024; a router ≥0.005 *or* BPE ≥0.01 text / ≥0.03 code; install 5k; deletion | in progress |
+| **breakthrough** | 1,024 holds at 500M; 1B / 8×A100 matches BPE text, beats code | gated |
+
+**Remarkable in some form** = any one of: a 2-seed 1,024 win; a router
+that beats the best single; a BPE win at 20M; a deletion certificate.
+If BPE fails, the 2-seed 1,024 + router + exact install is still
+remarkable; if the router fails, the 2-seed 1,024 + BPE is; if both fail,
+the 1,024 + install is usable. The portfolio guarantees a result at some
+tier, not at the top tier.
+
 ## 2. The portfolio
 
 | bet | question | gate | cost | combines with |
@@ -53,6 +68,8 @@ not the artifact.
 
 1. **P: closed.** 4,096 is `1.4542` (equal to 1,024) and charged worse
    (`+0.0060`); the ladder saturates at 1,024. No 16,384.
+1b. **Second seed at 1,024** (~7 min, running): makes the lever a 2-seed
+   headline; the byte control is B0 seed 1 (`1.5595`).
 2. **R**: route 256 / 1,024 on 20M / 90 MB (~3 min). Beats the best
    single → keep the router; else single pack.
 3. **B**: a matched BPE at 20M / 90 MB (~1 h). The pack beats it on text

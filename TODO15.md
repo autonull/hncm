@@ -9,8 +9,9 @@ remote push.
 
 **Superseded (2026-12-04):** the single 1B route is diversified into
 `TODO16.md` (six combinable bets: size, router, temporal, closed-form,
-BPE, scale). This file remains the A+B record, the C curve, and the
-cross-domain control.
+BPE, scale) and the success tiers in `TODO16.md` §1b: usable, remarkable
+in some form, breakthrough. This file remains the A+B record, the C curve,
+and the cross-domain control; the second 1,024 seed is running.
 
 **Progress (2026-12-03, this session).**
 
