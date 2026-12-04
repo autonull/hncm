@@ -7,6 +7,11 @@ product. Products are the fallback (§9). The discipline of
 `hncm.s12345.md` is adopted: pre-register, two seeds, frozen holds, no
 remote push.
 
+**Superseded (2026-12-04):** the single 1B route is diversified into
+`TODO16.md` (six combinable bets: size, router, temporal, closed-form,
+BPE, scale). This file remains the A+B record, the C curve, and the
+cross-domain control.
+
 **Progress (2026-12-03, this session).**
 
 - **A bpb: PASS at 2 seeds.** A1 pack `1.2643 / 1.2637` vs A0 byte
