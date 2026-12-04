@@ -5132,6 +5132,47 @@ def base_path(cfg: Config) -> Path:
     return RUNS / f"base-{cfg.base}-s{cfg.seed}" / "artifacts/model.pt"
 
 
+def _length_candidates(
+    data: bytes, ell: int, min_count: int, top: int
+) -> tuple[list[tuple[bytes, int, int]], int, int]:
+    """Cache one length's top-gain spans; a restart resumes at the next one."""
+    key = hashlib.sha256(data).hexdigest()[:16]
+    path = RUNS / f"cand-{key}-e{ell}-m{min_count}-t{top}.json"
+    if path.exists():
+        blob = json.loads(path.read_text())
+        rows = [(bytes.fromhex(s), c, o) for s, c, o in blob["rows"]]
+        return rows, int(blob["kept"]), int(blob["scored"])
+    a = np.frombuffer(data, np.uint8).astype(np.uint64)
+    m = len(a) - ell + 1
+    if m <= 0:
+        return [], 0, 0
+    h = np.zeros(m, dtype=np.uint64)
+    for j in range(ell):
+        h *= np.uint64(257)
+        h += a[j : j + m]
+    _, idx, cnt = np.unique(h, return_index=True, return_counts=True)
+    keep = cnt >= min_count
+    kept = int(cnt[keep].sum())
+    scored = [
+        (c * (ell - 1) - (ell + 6), c, int(i))
+        for i, c in zip(idx[keep].tolist(), cnt[keep].tolist())
+        if c * (ell - 1) - (ell + 6) > 0
+    ]
+    scored.sort(key=lambda x: (-x[0], x[2]))
+    rows = [(bytes(data[i : i + ell]), c, i) for _, c, i in scored[:top]]
+    RUNS.mkdir(parents=True, exist_ok=True)
+    write_json(
+        path,
+        {
+            "kept": kept,
+            "scored": len(scored),
+            "rows": [[s.hex(), c, o] for s, c, o in rows],
+        },
+    )
+    print(f"  span len={ell:2d} kept={int(keep.sum())} rows={len(rows)}", flush=True)
+    return rows, kept, len(scored)
+
+
 def substring_counts(
     data: bytes, cap: int, min_count: int
 ) -> tuple[dict[bytes, int], dict[bytes, int]]:
@@ -5193,25 +5234,26 @@ def _candidates(
         data = json.loads(path.read_text())
         rows = [(bytes.fromhex(s), c, o) for s, c, o in data["candidates"]]
         return rows, int(data["total"]), int(data["scored"])
-    counts, offsets = substring_counts(train, cap, min_count)
-    total = max(sum(counts.values()), 1)
-    scored = []
-    for s, c in counts.items():
-        gain = c * (len(s) - 1) - (len(s) + 6)
-        if gain > 0:
-            scored.append((gain, c, s, offsets[s]))
-    scored.sort(key=lambda x: (-x[0], x[2]))
-    chosen = scored[:top]
+    rows: list[tuple[bytes, int, int]] = []
+    total = 0
+    scored = 0
+    for ell in range(2, cap + 1):
+        part, kept, n = _length_candidates(train, ell, min_count, top)
+        rows.extend(part)
+        total += kept
+        scored += n
+    rows.sort(key=lambda x: (-(x[1] * (len(x[0]) - 1) - (len(x[0]) + 6)), x[0]))
+    chosen = rows[:top]
     RUNS.mkdir(parents=True, exist_ok=True)
     write_json(
         path,
         {
-            "total": total,
-            "scored": len(scored),
-            "candidates": [[s.hex(), c, o] for _, c, s, o in chosen],
+            "total": max(total, 1),
+            "scored": scored,
+            "candidates": [[s.hex(), c, o] for s, c, o in chosen],
         },
     )
-    return [(s, c, o) for _, c, s, o in chosen], total, len(scored)
+    return chosen, max(total, 1), scored
 
 
 def induce_pack(cfg: Config, train: bytes, out: Path) -> tuple[Pack, int, int]:

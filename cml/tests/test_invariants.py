@@ -19,6 +19,14 @@ def test_candidate_cache_is_a_prefix(tmp_path, monkeypatch) -> None:
     assert (cached, total_c, scored_c) == (b, total_b, scored_b)
 
 
+def test_length_candidates_cache_resumes(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(cml, "RUNS", tmp_path)
+    train = (b"abcdef" * 1000) + (b"abcabc" * 500)
+    a = cml._length_candidates(train, 3, 2, 4)
+    b = cml._length_candidates(train, 3, 2, 4)
+    assert a == b
+
+
 def test_gate_ops() -> None:
     assert cml.GATES["P1a"].check(2.5)
     assert not cml.GATES["P1a"].check(2.7)
