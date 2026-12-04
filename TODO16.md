@@ -51,6 +51,28 @@ tier, not at the top tier.
 | **B** BPE | does the pack beat a matched BPE? | ≥0.01 text, ≥0.03 code at 20M / 90 MB | ~1 h | P, S |
 | **S** scale | does 4,096 hold at 500M; then 1B? | no erosion at 500M; then BPE parity | ~68 min; then ~5.5 days on 8×A100 | P, R, B |
 
+### 2b. Absorbed from Computronium (2026-12-04)
+
+| technique | disposition |
+|---|---|
+| **plasticity axis** (writable ψ on frozen θ) | **absorbed**: `freeze_trunk` |
+| **RoutingPlasticity** | **absorbed** as R (the router) |
+| **TemporalPsiPlasticity** (decay/forget) | **absorbed** as T (deletion/migration) |
+| **ClosedFormRidgePlasticity** | **absorbed** as F (closed-form install) |
+| **Zero-Extension** (`NullPlasticity`) | **absorbed** as a sanity test: 0 spans = byte-only |
+| **identity cards** | **absorbed**: `products/struct-lm/IDENTITY.md` |
+| **resource vector** | **absorbed**: ψ / θ / pack sizes |
+| PEPITA / LEMMA credit | **rejected**: backprop is not the bottleneck on one GPU |
+| EnergyMinimization / Thermodynamic | **rejected**: a feedforward LM, not equilibrium |
+| SubstrateCoupled / RuleState | **rejected**: digital GPU, no symbolic rules |
+| six-axis `SystemTrainer` | **not used**: the pack is the P-axis only |
+| experiment kernel / registry locks | **not used**: one repo, not a 96-spec registry |
+| task suite (`tiny_shakespeare`, `wikitext2`) | **candidate**: a second corpus for generality, ~5 min |
+
+The six-axis framing is the useful part: our pack is a **P-axis swap**
+on a fixed geometry, dynamics, credit, and update. The identity cards
+are the cheap, zero-GPU artifact that makes the primitives auditable.
+
 ## 3. The combination: the routed nested plastic pack
 
 ```

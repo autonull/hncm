@@ -82,6 +82,10 @@ pure-plasticity test; it must start from the 20M byte base
 - A2 (frozen copy) and A3 (BPE) are not run; `bpe-lm` does not exist.
 - One seed at C; A and B have two.
 
+Identity cards: [`IDENTITY.md`](IDENTITY.md) — the equation, deviations,
+limits, and verification level of every primitive; the resource vector;
+and the Computronium ideas that were rejected.
+
 ## Evaluate
 - **Unit:** charged bpb on fixed held-out text/code at equal params.
 - **Acceptance:** charged ≤ byte −0.03 on code, −0.01 on text, 2 seeds,
