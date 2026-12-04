@@ -56,6 +56,12 @@ def pack_embedding(weight: torch.Tensor, units: tuple[bytes, ...]) -> torch.Tens
     return out
 
 
+def freeze_trunk(model: nn.Module) -> None:
+    """Freeze θ; only the embedding/head (ψ) is writable."""
+    for name, param in model.named_parameters():
+        param.requires_grad = name == "tok.weight"
+
+
 def split_text(raw: bytes, test_bytes: int) -> tuple[bytes, bytes]:
     """Hold out the tail; cap the holdout at one tenth of the stream."""
     n = min(test_bytes, max(1, len(raw) // 10))
@@ -479,8 +485,7 @@ def run(
             fresh[key] = pack_embedding(value, units) if key == "tok.weight" else value
         model.load_state_dict(fresh)
     if freeze:
-        for name, param in model.named_parameters():
-            param.requires_grad = name == "tok.weight"
+        freeze_trunk(model)
     model = model.cuda()
     label = "bytes" if byte_only else f"pack-{nspans}+bytes"
     win = "factor" if factor else "flat"

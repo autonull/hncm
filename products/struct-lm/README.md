@@ -48,9 +48,17 @@ uv run cml struct-lm --pack runs/a02-256-text/artifacts/pack.bin \
   --tag n1-install-5k-s0
 ```
 
-A 1k-step fit fails (`1.3654` vs `1.3273`); a frozen-trunk selector fit
-is worse (`1.6598`); a **5k-step fit passes**: `1.2400/1.2434` charged,
-i.e. 133-140% of the trained gain. The install costs ~90-110 s, not 34 s.
+A 1k-step fit fails (`1.3654` vs `1.3273`); a 1k frozen-trunk selector
+fit is worse (`1.6598`); a **5k-step fit passes**: `1.2400/1.2434`
+charged, i.e. 133-140% of the trained gain. The install costs ~90-110 s,
+not 34 s.
+
+This is a **plasticity axis** (writable ψ on frozen θ), not a weight
+preprocessor: under `--freeze-trunk` only the embedding/head is writable.
+`freeze_trunk()` enforces the frozen-θ contract, and a test pins that
+`tok.weight` is the only trainable parameter. A 5k selector fit is the
+pure-plasticity test; it must start from the 20M byte base
+(`runs/struct-lm-b0-text-s0`), not the 5M one.
 
 ## Honest limits
 
@@ -71,6 +79,8 @@ i.e. 133-140% of the trained gain. The install costs ~90-110 s, not 34 s.
   exact round-trip.
 - **Baseline:** the byte-only control at the same params, data, and steps.
 - **Cost:** A ~14 min, B ~27 min on one 3080; C curve ~17/34/68 min.
+- **Resource vector:** writable ψ ~786 KB (the 512×384 embedding/head,
+  0.2M params); frozen θ ~14.2M params; pack 4.7–6 KB.
 - **Fair read:** A+B pass; the C curve is negative; this is not a scale
   claim.
 - **Evidence:** `cml/reports/STRUCT-LMpack-256.md`,

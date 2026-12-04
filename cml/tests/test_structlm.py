@@ -24,6 +24,15 @@ def test_text_split_holds_out_tail() -> None:
     assert test == raw[90:]
 
 
+def test_freeze_trunk_leaves_only_the_embedding_writable() -> None:
+    model = torch.nn.Module()
+    model.tok = torch.nn.Embedding(4, 2)
+    model.trunk = torch.nn.Linear(2, 2)
+    structlm.freeze_trunk(model)
+    trainable = {n for n, p in model.named_parameters() if p.requires_grad}
+    assert trainable == {"tok.weight"}
+
+
 def test_pack_embedding_seeds_span_rows_from_bytes() -> None:
     weight = torch.arange(12, dtype=torch.float32).reshape(4, 3)
     units = (b"\x00\x01", b"\x02\x03")

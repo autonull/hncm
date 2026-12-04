@@ -279,6 +279,14 @@ A **5k-step** full fit gives `1.2400 / 1.2434` at 2 seeds: charged
 Gate: **PASS at 5k, FAIL at 1k**. The install costs ~90-110 s, not 34 s;
 keep N4 either way.
 
+The install is a **plasticity axis** (writable ψ on frozen θ), not a
+weight preprocessor: under `--freeze-trunk` only `tok.weight` is writable.
+`freeze_trunk()` enforces the frozen-θ contract and a test pins it. A 5k
+selector fit is the pure-plasticity test; the 1k selector fit (lr 1e-3)
+failed. The 20M selector fit must start from the 20M byte base
+(`runs/struct-lm-b0-text-s0`); the 5M `a0-byte-s0` base fails the arch
+check.
+
 ```bash
 uv run cml struct-lm --pack runs/a02-256/artifacts/pack.bin \
   --init runs/struct-lm-a0-byte-s0 --freeze-trunk --steps 1000 \
