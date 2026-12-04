@@ -1,6 +1,7 @@
 # TODO16 — the pack portfolio: diversify, combine, decide
 
-Status: 2026-12-04. Supersedes the single route in `TODO15.md` §11. The
+Status: 2026-12-04. **Fresh session: read `HANDOFF-STRUCTLM.md`
+first.** Supersedes the single route in `TODO15.md` §11. The
 North Star is unchanged (`colib/README.md`): a 1B byte-native LM that
 matches BPE on text and beats it on code at equal compute, with exact
 spans and a short install. What changes is the **portfolio**: six
