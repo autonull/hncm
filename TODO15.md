@@ -34,8 +34,10 @@ cross-domain control.
   and A3 (BPE) still missing.
 - **Pack size is a lever at 20M / 90 MB text (1 seed):** 256 spans
   `1.4732`, 1,024 spans `1.4542`, byte `1.5685`; charged `−0.0949` →
-  `−0.1123`. The extra 17.6 KB buys `−0.0174`. The 4,096 pack is
-  running. Packs are nested: the 256 pack is exactly the first 256
+  `−0.1123`. The extra 17.6 KB buys `−0.0174`. **4,096 spans is
+  `1.4542` — equal to 1,024** — and its 89,683 B adds `0.0080`, so
+  charged `1.4622` (`−0.1063`, worse). The size ladder **saturates at
+  1,024**. Packs are nested: the 256 pack is exactly the first 256
   entries of the 1,024 pack, so a larger pack is an extension, not a new
   induction.
 - **C curve (1 seed, text): the gap erodes monotonically.** At
@@ -150,6 +152,7 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | struct pack code, 20M / 32 MB | **1.0637 vs 1.1183 (−0.0546)**; charged −0.0531 | `STRUCT-LMb1-code-s0.md` |
 | struct pack text, 20M / 250M tok | 1.3436 vs 1.4144 (**−0.0708**); charged −0.0704 | `STRUCT-LMc1-text-250m-s0.md` |
 | 1,024-span text pack, 20M / 90 MB | 1.4542 vs 1.5685 (**−0.1143**); charged −0.1123 | `STRUCT-LMp1024-text-s0.md` |
+| 4,096-span text pack, 20M / 90 MB | 1.4542 vs 1.5685 (**−0.1143**); charged −0.1063 | `STRUCT-LMp4096-text-s0.md` |
 | struct pack text, 20M / 500M tok | 1.2821 vs 1.3396 (**−0.0575**); charged −0.0571 | `STRUCT-LMc1-text-500m-s0.md` |
 | code pack on text, 20M / 90 MB | 1.5216 vs text pack 1.4732 (**+0.0484**); vs byte −0.0464 | `STRUCT-LMx-code-pack-on-text-s0.md` |
 | text pack on code, 20M / 32 MB | 1.0450 vs code pack 1.0637 (**−0.0187**); vs byte −0.0721 | `STRUCT-LMx-text-pack-on-code-s0.md` |
@@ -358,10 +361,11 @@ domain-specific; the code win is generic; the 90 MB code gain was
 induction size, not domain.
 
 **Pack size (1 seed, 20M / 90 MB text).** 256 spans `1.4732`, 1,024
-spans `1.4542`, byte `1.5685`; charged `−0.0949` → `−0.1123`. The
-marginal 17.6 KB buys `−0.0174`; the 4,096 pack is running. Packs are
-nested: the 256 pack is exactly the first 256 entries of the 1,024 pack,
-so the sizes are a prefix chain, not separate vocabularies.
+spans `1.4542`, 4,096 spans `1.4542`, byte `1.5685`; charged
+`−0.0949` → `−0.1123` → `−0.1063`. The 4,096's 89.7 KB buys no
+payload and loses on the charge; the ladder **saturates at 1,024**.
+Packs are nested: the 256 pack is exactly the first 256 entries of the
+1,024 pack, so the sizes are a prefix chain, not separate vocabularies.
 
 ```bash
 cd cml

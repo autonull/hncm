@@ -13,13 +13,16 @@ third is a negative pilot:
 | B: 20M / 90 MB text | bpb | 1.4732 | 1.5685 | **−0.0949** |
 | B: 20M / 32 MB code | bpb | 1.0637 | 1.1183 | **−0.0531** |
 | pack 1,024 spans, 90 MB text | bpb | 1.4542 | 1.5685 | **−0.1123** |
+| pack 4,096 spans, 90 MB text | bpb | 1.4542 | 1.5685 | −0.1063 |
 | C: 250M tok text | bpb | 1.3436 | 1.4144 | −0.0704 |
 | C: 500M tok text | bpb | 1.2821 | 1.3396 | −0.0571 |
 
-**Pack size is a lever.** At 20M / 90 MB text: 256 spans `1.4732`
-(−0.0949), 1,024 spans `1.4542` (−0.1123); the extra 17.6 KB buys
-`−0.0174`. Packs are nested: the 256 pack is exactly the first 256
-entries of the 1,024 pack; the 4,096 pack is next.
+**Pack size is a lever that saturates.** At 20M / 90 MB text: 256 spans
+`1.4732` (−0.0949), 1,024 spans `1.4542` (−0.1123); the extra 17.6 KB
+buys `−0.0174`. 4,096 spans is also `1.4542` (equal payload), but its
+89.7 KB charges `+0.0080`, so charged `−0.1063` — worse. The ladder
+saturates at 1,024. Packs are nested: the 256 pack is exactly the first
+256 entries of the 1,024 pack.
 
 A and B are two seeds; every report round-trips its test digest exactly.
 The `d384 l8` preset is 14.4M params, not the nominal 20M.

@@ -12,7 +12,7 @@ combinable bets, each with its own gate and kill rule, instead of one
 - **A** (5M / 32 MB code, 2 seeds): 1.2643 vs 1.3273, charged **−0.0615**.
 - **B** (20M / 90 MB text; 32 MB code, 2 seeds): **−0.0949 / −0.0531**, exact.
 - **C curve** (1 seed, text): −0.0949 → −0.0704 → −0.0571 at 98 / 250 / 500M tokens; the gap **erodes**.
-- **Pack size** (1 seed, text): 256 `1.4732`; 1,024 `1.4542` (**−0.1123** charged, +0.0174); 4,096 is 89,683 B and 35.8M tokens (2.51 B/token, 1.50× fewer decisions than 256), run pending.
+- **Pack size** (1 seed, text): 256 `1.4732`; 1,024 `1.4542` (**−0.1123** charged, +0.0174); 4,096 `1.4542` — **equal to 1,024**, but 89,683 B adds `0.0080`, so charged `1.4622` (**−0.1063**, worse). The ladder **saturates at 1,024**.
 - **Cross-domain**: text pack wins text by `+0.0509` at matched 32 MB; code is generic (`+0.0033`).
 - **Nested**: the 256 pack is exactly the first 256 entries of the 1,024 pack; sizes are a prefix chain.
 - **Install**: 5k passes, 1k fails; the 20M selector is unrun.
@@ -29,7 +29,7 @@ six bets, each cheap, each combinable.
 
 | bet | question | gate | cost | combines with |
 |---|---|---|---|---|
-| **P** size ladder | does more spans keep paying? | 4,096 ≥0.015, 16,384 ≥0.02, charge <0.01 | ~30 / 24 min induction | R, S |
+| **P** size ladder | does more spans keep paying? | **closed:** 1,024 → 4,096 is `0.0000` payload, `+0.0060` charged; 16,384 is not worth it; 1,024 stands | ~8 min | R, S |
 | **R** router | does routing beat the best single? | ≥0.005 at 20M / 90 MB | ~3 min, zero training | P, T |
 | **T** temporal | does a decayed pack delete / migrate? | removed domain ±0.02; others ±0.005; exact | ~10 min | R, F |
 | **F** closed-form | does a ridge install recover ≥50% of the 5k gain? | ≥50%, exact | CPU minutes | T, P |
@@ -39,9 +39,9 @@ six bets, each cheap, each combinable.
 ## 3. The combination: the routed nested plastic pack
 
 ```
-4,096 nested spans ──► route per context ──► decay old rows ──► exact spans
+1,024 nested spans ──► route per context ──► decay old rows ──► exact spans
         │                      │                    │
-   P (size)              R (route)            T (delete)
+   P (size, closed)       R (route)            T (delete)
         └───────────── F (closed-form install) ─────┘
 ```
 
@@ -51,16 +51,16 @@ not the artifact.
 
 ## 4. Order and decision
 
-1. **P**: finish 4,096 (running, ~8 min). Positive → 16,384 (~24 min);
-   negative → stop the ladder at 1,024.
-2. **R**: route 256 / 1,024 / 4,096 on 20M / 90 MB (~3 min). Beats the
-   best single → keep the router; else single pack.
+1. **P: closed.** 4,096 is `1.4542` (equal to 1,024) and charged worse
+   (`+0.0060`); the ladder saturates at 1,024. No 16,384.
+2. **R**: route 256 / 1,024 on 20M / 90 MB (~3 min). Beats the best
+   single → keep the router; else single pack.
 3. **B**: a matched BPE at 20M / 90 MB (~1 h). The pack beats it on text
    and code → the route lives; BPE wins → the North Star is not reachable
    by this route; publish A+B.
 4. **T / F**: decay + closed-form (~10 min). The deletion/install
    artifact; independent of the quality gate.
-5. **S**: 4,096 at 500M tokens (~68 min). Holds → the 1B on 8×A100
+5. **S**: 1,024 at 500M tokens (~68 min). Holds → the 1B on 8×A100
    (~5.5 days); erodes → no 1B.
 
 Stop at any failed gate; publish the winners and the negatives. Do not
@@ -112,9 +112,9 @@ each bet can kill itself before the 5.5-day spend.
 
 ## 9. Next action
 
-The 4,096 run is finishing; then the router (~3 min). Those two decide
-whether P and R join the portfolio. B (BPE) is the next real spend; it is
-the only test that compares against the North Star's actual baseline.
+P is closed at 1,024; the router (256 / 1,024) is next (~3 min). B
+(BPE) is the next real spend; it is the only test that compares against
+the North Star's actual baseline. S uses the 1,024 pack at 500M tokens.
 
 One sentence: **diversify or die: the size ladder, the router, the
 plastic install, the BPE control, and the scale test; combine only the
