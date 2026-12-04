@@ -31,6 +31,12 @@ remote push.
   vs byte `1.3396`; charged `−0.0571` (B was `−0.0949`). 5× tokens close
   40% of the gap; the data scaling law is not supported. Full C (1B) is
   unrun; the paper is A+B unless it reverses the trend.
+- **Cross-domain packs (1 seed, 20M): domain effects are asymmetric.**
+  At matched 32 MB induction: text pack `1.4703` vs code pack `1.5216` on
+  text (charged `+0.0509`), and `1.0592` vs `1.0637` on code (`+0.0033`,
+  noise). The 90 MB text pack `1.4732`/`1.0450` shows the code-side gain
+  was induction size, not domain. The text win is domain-specific; the
+  code win is generic.
 
 The bet, unchanged:
 
@@ -131,6 +137,10 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | struct pack text, 20M / 90 MB | **1.4732 vs 1.5685 (−0.0953)**; charged −0.0949 | `STRUCT-LMb1-text-s0.md` |
 | struct pack code, 20M / 32 MB | **1.0637 vs 1.1183 (−0.0546)**; charged −0.0531 | `STRUCT-LMb1-code-s0.md` |
 | struct pack text, 20M / 500M tok | 1.2821 vs 1.3396 (**−0.0575**); charged −0.0571 | `STRUCT-LMc1-text-500m-s0.md` |
+| code pack on text, 20M / 90 MB | 1.5216 vs text pack 1.4732 (**+0.0484**); vs byte −0.0464 | `STRUCT-LMx-code-pack-on-text-s0.md` |
+| text pack on code, 20M / 32 MB | 1.0450 vs code pack 1.0637 (**−0.0187**); vs byte −0.0721 | `STRUCT-LMx-text-pack-on-code-s0.md` |
+| text pack 32MB on text, 20M | 1.4703 vs code pack 1.5216 (**+0.0509**); vs byte −0.0978 | `STRUCT-LMx-text32-on-text-s0.md` |
+| text pack 32MB on code, 20M | 1.0592 vs code pack 1.0637 (**+0.0033**); vs byte −0.0579 | `STRUCT-LMx-text32-on-code-s0.md` |
 | copy LM, cross-repo | **+0.113…+0.138 exact next-byte**, precision 1.000, no training | `COPY-REPO-CROSS.md` |
 | 34 s replay fit | repo 1.6253 → 1.2866 (**−0.339**) | `RESULTS-ADAPT.md` |
 | decisions/byte, 512 pack | **0.577**; 1.73× fewer steps | `POINTER-CODEC-a512.md` |
@@ -317,6 +327,14 @@ run; the plan's A1/A2 disjunction passes on A1. B cost ~27 min on one
 3080, not 3.5 h. The `d384 l8` preset is **14.4M** params, not 20M; pack
 and byte are matched, but the rung is 72% of its nominal target.
 
+**Cross-domain control (1 seed).** Swap packs: the code pack on text is
+`1.5216` (text pack `1.4732`, byte `1.5685`); the text pack on code is
+`1.0450` (code pack `1.0637`, byte `1.1183`). At matched 32 MB
+induction, the text pack is `1.4703` on text vs the code pack `1.5216`
+(+0.0509), and `1.0592` on code vs `1.0637` (+0.0033). The text win is
+domain-specific; the code win is generic; the 90 MB code gain was
+induction size, not domain.
+
 ```bash
 cd cml
 uv run cml struct-pack --corpus enwik8_100m --train-bytes 100000000 \
@@ -459,9 +477,11 @@ The next rung is C (20M, 1B tokens on 100 MB unique; measured ~2.3 h at
 one seed, not 13 h); it needs explicit approval, and the 500M-token pilot
 says it is likely negative: the gap shrank from `−0.0949` (B) to `−0.0571`
 (5× tokens). Unless the full 1B reverses that trend, the paper is A+B and
-the scale branch is closed. Before the paper: A2 (frozen copy) and A3 (BPE)
-do not exist; `bpe-lm` and text `copy-lm` are the same gap. D-E stay
-closed.
+the scale branch is closed. Cross-domain: the pack is domain-specific on
+text (`+0.0509` at matched 32 MB) and generic on code (`+0.0033`); the
+90 MB text pack's code gain was induction size. Before the paper: A2
+(frozen copy) and A3 (BPE) do not exist; `bpe-lm` and text `copy-lm` are
+the same gap. D-E stay closed.
 
 N1's install budget is 5k steps, not 34 s; N2/N3 remain unrun.
 

@@ -1,0 +1,21 @@
+{
+ "pack": "runs/a02-256-text-32m/artifacts/pack.bin",
+ "spans": 256,
+ "byte_only": false,
+ "factor": false,
+ "modern": false,
+ "dropout": 0.1,
+ "rope": true,
+ "params": 14380800,
+ "train_tokens": 54166542,
+ "test_tokens": 6009641,
+ "val_bits_per_token": 2.4465600861515853,
+ "val_bits_per_byte": 1.47029478027001,
+ "roundtrip": true,
+ "digest": "10c136c4dc9db600c9c8e640271ea9d9628348c90e40309927ea1bbd481dcfe1",
+ "seconds": 401.628493309021,
+ "seed": 0,
+ "init": null,
+ "freeze": false,
+ "corpus": "enwik8_100m"
+}
