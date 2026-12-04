@@ -5183,8 +5183,17 @@ def read_pack(path: Path) -> tuple[Entry, ...]:
     return tuple(entries)
 
 
-def induce_pack(cfg: Config, train: bytes, out: Path) -> tuple[Pack, int, int]:
-    counts, offsets = substring_counts(train, CAP, cfg.min_count)
+def _candidates(
+    train: bytes, cap: int, min_count: int, top: int
+) -> tuple[list[tuple[bytes, int, int]], int, int]:
+    """Cache the top scored substrings; pack sizes are its prefixes."""
+    key = hashlib.sha256(train).hexdigest()[:16]
+    path = RUNS / f"candidates-{key}-c{cap}-m{min_count}-t{top}.json"
+    if path.exists():
+        data = json.loads(path.read_text())
+        rows = [(bytes.fromhex(s), c, o) for s, c, o in data["candidates"]]
+        return rows, int(data["total"]), int(data["scored"])
+    counts, offsets = substring_counts(train, cap, min_count)
     total = max(sum(counts.values()), 1)
     scored = []
     for s, c in counts.items():
@@ -5192,8 +5201,26 @@ def induce_pack(cfg: Config, train: bytes, out: Path) -> tuple[Pack, int, int]:
         if gain > 0:
             scored.append((gain, c, s, offsets[s]))
     scored.sort(key=lambda x: (-x[0], x[2]))
-    chosen = scored[: cfg.dict_size]
-    entries = tuple(Entry(s, c, 0, (f"fit:{o}",)) for _, c, s, o in chosen)
+    chosen = scored[:top]
+    RUNS.mkdir(parents=True, exist_ok=True)
+    write_json(
+        path,
+        {
+            "total": total,
+            "scored": len(scored),
+            "candidates": [[s.hex(), c, o] for _, c, s, o in chosen],
+        },
+    )
+    return [(s, c, o) for _, c, s, o in chosen], total, len(scored)
+
+
+def induce_pack(cfg: Config, train: bytes, out: Path) -> tuple[Pack, int, int]:
+    candidates, total, n_scored = _candidates(
+        train, CAP, cfg.min_count, max(cfg.dict_size, 4096)
+    )
+    entries = tuple(
+        Entry(s, c, 0, (f"fit:{o}",)) for s, c, o in candidates[: cfg.dict_size]
+    )
     pack = Pack(entries, cfg)
     data = pack_bytes(pack)
     pack = Pack(entries, cfg, hashlib.sha256(data).hexdigest())
@@ -5202,7 +5229,7 @@ def induce_pack(cfg: Config, train: bytes, out: Path) -> tuple[Pack, int, int]:
     (art / "pack.bin").write_bytes(data)
     print(
         f"  pack {len(entries)} spans · {len(data) / 1e3:.1f} kB · "
-        f"{len(counts)} candidates",
+        f"{n_scored} candidates",
         flush=True,
     )
     return pack, len(data), total

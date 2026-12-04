@@ -8,6 +8,17 @@ import cml
 import codec
 
 
+def test_candidate_cache_is_a_prefix(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(cml, "RUNS", tmp_path)
+    train = (b"abcdef" * 1000) + (b"abcabc" * 500)
+    a, total_a, scored_a = cml._candidates(train, 4, 2, 4)
+    b, total_b, scored_b = cml._candidates(train, 4, 2, 8)
+    assert (total_a, scored_a) == (total_b, scored_b)
+    assert b[: len(a)] == a
+    cached, total_c, scored_c = cml._candidates(train, 4, 2, 8)
+    assert (cached, total_c, scored_c) == (b, total_b, scored_b)
+
+
 def test_gate_ops() -> None:
     assert cml.GATES["P1a"].check(2.5)
     assert not cml.GATES["P1a"].check(2.7)

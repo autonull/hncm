@@ -27,6 +27,12 @@ remote push.
   The 5M / 9 MB text pilot was negative (`+0.0158`): the reversal is
   parameter-scale dependent. B took ~27 min, not 3.5 h. A2 (frozen copy)
   and A3 (BPE) still missing.
+- **Pack size is a lever at 20M / 90 MB text (1 seed):** 256 spans
+  `1.4732`, 1,024 spans `1.4542`, byte `1.5685`; charged `−0.0949` →
+  `−0.1123`. The extra 17.6 KB buys `−0.0174`. The 4,096 pack is
+  running. Packs are nested: the 256 pack is exactly the first 256
+  entries of the 1,024 pack, so a larger pack is an extension, not a new
+  induction.
 - **C curve (1 seed, text): the gap erodes monotonically.** At
   98M/250M/500M tokens, pack `1.4732 / 1.3436 / 1.2821` vs byte
   `1.5685 / 1.4144 / 1.3396`; charged `−0.0949 / −0.0704 / −0.0571`.
@@ -138,6 +144,7 @@ positive core: **~16 h** (C). Total to the breakthrough: **~6 days on
 | struct pack text, 20M / 90 MB | **1.4732 vs 1.5685 (−0.0953)**; charged −0.0949 | `STRUCT-LMb1-text-s0.md` |
 | struct pack code, 20M / 32 MB | **1.0637 vs 1.1183 (−0.0546)**; charged −0.0531 | `STRUCT-LMb1-code-s0.md` |
 | struct pack text, 20M / 250M tok | 1.3436 vs 1.4144 (**−0.0708**); charged −0.0704 | `STRUCT-LMc1-text-250m-s0.md` |
+| 1,024-span text pack, 20M / 90 MB | 1.4542 vs 1.5685 (**−0.1143**); charged −0.1123 | `STRUCT-LMp1024-text-s0.md` |
 | struct pack text, 20M / 500M tok | 1.2821 vs 1.3396 (**−0.0575**); charged −0.0571 | `STRUCT-LMc1-text-500m-s0.md` |
 | code pack on text, 20M / 90 MB | 1.5216 vs text pack 1.4732 (**+0.0484**); vs byte −0.0464 | `STRUCT-LMx-code-pack-on-text-s0.md` |
 | text pack on code, 20M / 32 MB | 1.0450 vs code pack 1.0637 (**−0.0187**); vs byte −0.0721 | `STRUCT-LMx-text-pack-on-code-s0.md` |
@@ -344,6 +351,12 @@ induction, the text pack is `1.4703` on text vs the code pack `1.5216`
 (+0.0509), and `1.0592` on code vs `1.0637` (+0.0033). The text win is
 domain-specific; the code win is generic; the 90 MB code gain was
 induction size, not domain.
+
+**Pack size (1 seed, 20M / 90 MB text).** 256 spans `1.4732`, 1,024
+spans `1.4542`, byte `1.5685`; charged `−0.0949` → `−0.1123`. The
+marginal 17.6 KB buys `−0.0174`; the 4,096 pack is running. Packs are
+nested: the 256 pack is exactly the first 256 entries of the 1,024 pack,
+so the sizes are a prefix chain, not separate vocabularies.
 
 ```bash
 cd cml
