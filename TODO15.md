@@ -8,11 +8,11 @@ product. Products are the fallback (§9). The discipline of
 remote push.
 
 **Superseded (2026-12-04):** the single 1B route is diversified into
-`TODO16.md` (six combinable bets: size, router, temporal, closed-form,
-BPE, scale) and the success tiers in `TODO16.md` §1b: usable, remarkable
-in some form, breakthrough. This file remains the A+B record, the C curve,
+`TODO16.md` (the self-contained, sequenced plan: six bets — size, router,
+temporal, closed-form, BPE, scale — and the tiers usable, remarkable in
+some form, breakthrough). This file remains the A+B record, the C curve,
 and the cross-domain control; the 1,024 second seed is done. A fresh
-session should read `HANDOFF-STRUCTLM.md` first.
+session reads `TODO16.md` first.
 
 **Progress (2026-12-03, this session).**
 
