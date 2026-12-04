@@ -1,6 +1,6 @@
 # CoLib — the Concept Library Model
 
-Status: 2026-11-30. Design contract, experiment program, and product
+Status: 2026-12-04. Design contract, experiment program, and product
 plan. The results are in this file and in `RESULTS-*.md`; the negative
 ledger is `RESULTS-NEGATIVE.md`. This directory is the source of truth
 for the goal. `TODO*.md` are milestone ledgers; they serve this
@@ -48,6 +48,17 @@ The claim to falsify:
 5. Install, delete, or swap a pack and change behavior with a short
    pack-aware fit, not a full model run.
 6. A second seed and a fixed holdout for every headline number.
+
+## 1b. The pack LM result (2026-12-04)
+
+A byte-native LM whose vocabulary is a learned pack beats a matched dense
+byte LM at 20M (14.4M in the `d384 l8` preset) on held-out text and code:
+text `1.4732` vs `1.5685` (charged `−0.0949`), code `1.0637` vs `1.1183`
+(`−0.0531`), two seeds, exact. At 5M the text win is absent (`+0.0158`
+at 9 MB); at 20M it is present at 90 MB. The C pilot (500M tokens)
+shrinks the gap to `−0.0571`, so the data scaling law is not supported;
+the paper is A+B. The pack is a text-domain vocabulary; on code it is
+generic (pack swap `+0.0033` at matched 32 MB).
 
 ## 2. The technique: concept-event language modeling
 
@@ -176,6 +187,11 @@ These are design rules. Each one killed a simpler design.
 | Zero-shot pack swap is 1.44 bpb worse on the repo holdout | `colib/RESULTS-GATES.md` | the head is pack-specific; content embeddings are not enough |
 | Cross-project install misses; zero-shot packs lose | `cml/reports/TPACK-SCORE-CROSS.md` | fit or induce the pack for the domain |
 | Pack coverage rises 0.62 → 0.82 from 512 → 2048 units, but static bpb barely moves | `cml/reports/COVERAGE.md` | capacity is necessary, selection is sufficient |
+| A byte-native pack LM is charged-win at 5M / 32 MB: 1.2643 vs 1.3273, −0.0615, 2 seeds | `cml/reports/STRUCT-LMpack-256.md` | the pack is an LM vocabulary win |
+| The 5M text pilot loses at 9 MB (+0.0158); 20M wins: 1.4732 vs 1.5685, −0.0949 | `cml/reports/STRUCT-LMb1-text-s0.md` | the text reversal is parameter-scale dependent |
+| The 20M code win: 1.0637 vs 1.1183, −0.0531, 2 seeds | `cml/reports/STRUCT-LMb1-code-s0.md` | the reversal survives on code at 20M |
+| The 500M-token C pilot shrinks the gap to −0.0571 | `cml/reports/STRUCT-LMc1-text-500m-s0.md` | no data scaling law; the paper is A+B |
+| Pack swap: the text pack wins text by 0.0509 at matched 32 MB; code is within 0.0033 | `cml/reports/STRUCT-LMx-text32-on-text-s0.md` | text is domain-specific; code is generic |
 
 The negative results are load-bearing: v6, v9, event-fill, zero-shot
 install, and cross-project install each removed a design that looked
@@ -388,6 +404,13 @@ tier holds at 5M but reverses at 20M on the same split (+0.123 charged;
 (`RESULTS-TEXT.md`). The quality claim does not survive scale on
 7-10 MB.
 
+**Outcome (2026-12-04):** the A and B rungs pass: the byte-native LM
+with a learned pack wins charged bpb on text (`−0.0949`) and code
+(`−0.0531`) at 20M / 14.4M params, two seeds, exact. The C pilot
+shrinks the gap to `−0.0571` at 5× tokens, so the data scaling law is
+not supported; the paper is A+B. The pack is a text-domain vocabulary,
+generic on code (pack swap `+0.0033`). The full C (1B) is unrun.
+
 A breakthrough is not "beats GPT." It is: **a new architecture that is
 competitive at equal compute, exact, auditable, and adapted by data
 instead of gradients.** If it only wins on structured data and
@@ -416,6 +439,15 @@ duties: exact codec at 0.6269 copy and generation at 100% tag coverage
 on the same weights; 113,697 contiguous tags with 0 mismatches; a new
 pack absorbed by 1,000 steps of 75:25 replay (code 1.5886 vs 1.586,
 repo 1.8871 vs 1.997), both exact.
+**Proven (2026-12-04).** The byte-native pack LM is charged-win at
+20M / 14.4M params on held-out text (`1.4732` vs `1.5685`, charged
+`−0.0949`) and code (`1.0637` vs `1.1183`, `−0.0531`), two seeds,
+exact; the 5M text arm is absent (`+0.0158`), so the reversal is
+parameter-scale dependent. The C pilot shrinks the gap to `−0.0571` at
+5× tokens; the data scaling law is not supported. The text pack is
+domain-specific (`+0.0509` at matched 32 MB); on code it is generic
+(`+0.0033`).
+
 **Proven.** Exact concept emission; content-addressed install; neural
 pricing; 0.62–0.99 exact copy coverage; a verified gate with 100%
 precision; pack induction; arithmetic framing; provenance; a
@@ -550,3 +582,9 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `RESULTS-CODE-20M.md` — the 5M code win reverses at 20M.
 - `RESULTS-TEXT.md` — the E0 text control: parity fails at 20M.
 - `cml/reports/TPACK-SCORE-CROSS.md` — cross-project install miss.
+- `cml/reports/STRUCT-LMpack-256.md` — the 5M charged pack win.
+- `cml/reports/STRUCT-LMa1-p256-s0.md` — the A seed-0 rerun.
+- `cml/reports/STRUCT-LMb1-text-s0.md` — the 20M text reversal.
+- `cml/reports/STRUCT-LMb1-code-s0.md` — the 20M code reversal.
+- `cml/reports/STRUCT-LMc1-text-500m-s0.md` — the C pilot, gap shrinks.
+- `cml/reports/STRUCT-LMx-text32-on-text-s0.md` — the matched pack swap.
