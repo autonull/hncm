@@ -12,7 +12,7 @@ combinable bets, each with its own gate and kill rule, instead of one
 - **A** (5M / 32 MB code, 2 seeds): 1.2643 vs 1.3273, charged **−0.0615**.
 - **B** (20M / 90 MB text; 32 MB code, 2 seeds): **−0.0949 / −0.0531**, exact.
 - **C curve** (1 seed, text): −0.0949 → −0.0704 → −0.0571 at 98 / 250 / 500M tokens; the gap **erodes**.
-- **Pack size** (1 seed, text): 256 `1.4732`; 1,024 `1.4542` (**−0.1123** charged, +0.0174); 4,096 `1.4542` — **equal to 1,024**, but 89,683 B adds `0.0080`, so charged `1.4622` (**−0.1063**, worse). The ladder **saturates at 1,024**.
+- **Pack size** (2 seeds, text): 256 `1.4732/1.4661`; 1,024 `1.4542/1.4542`, charged `−0.1123/−0.1033` (mean **−0.1078**); 4,096 `1.4542` (1 seed, equal; charged `−0.1063`, worse). The lever is real and **saturates at 1,024**; the seed spread is under 0.001.
 - **Cross-domain**: text pack wins text by `+0.0509` at matched 32 MB; code is generic (`+0.0033`).
 - **Nested**: the 256 pack is exactly the first 256 entries of the 1,024 pack; sizes are a prefix chain.
 - **Install**: 5k passes, 1k fails; the 20M selector is unrun.
@@ -29,8 +29,8 @@ six bets, each cheap, each combinable.
 
 | tier | requirements | status |
 |---|---|---|
-| **usable** | 1,024 pack, exact, 20M / 90 MB, charged ≤ byte −0.03; install 5k | **works, 1 seed** |
-| **remarkable** | 2 seeds at 1,024; a router ≥0.005 *or* BPE ≥0.01 text / ≥0.03 code; install 5k; deletion | in progress |
+| **usable** | 1,024 pack, exact, 20M / 90 MB, charged ≤ byte −0.03; install 5k | **works, 2 seeds** |
+| **remarkable** | 2 seeds at 1,024; a router ≥0.005 *or* BPE ≥0.01 text / ≥0.03 code; install 5k; deletion | **2-seed 1,024 done**; router/BPE next |
 | **breakthrough** | 1,024 holds at 500M; 1B / 8×A100 matches BPE text, beats code | gated |
 
 **Remarkable in some form** = any one of: a 2-seed 1,024 win; a router
@@ -132,6 +132,31 @@ run S before P, R, and B.
 
 One GPU job at a time; CPU induction overlaps GPU training; the
 per-length cache and the nested evaluation keep the sweeps affordable.
+
+## 6b. The screen protocol (resourceful)
+
+A screen ranks candidates; it is not a headline. The cheapest valid
+screen is 1 seed, the A scale, 3000 steps, a fixed 1 MB eval slice, and
+a 9 MB pack sample. A candidate is promoted when it beats the incumbent
+by ≥2× the known seed noise (≥0.005).
+
+| stage | scale | seeds | steps | eval | pack | cost |
+|---|---|---:|---:|---|---:|---:|
+| screen | 5M / 32 MB | 1 | 3000 | 1 MB fixed | 9 MB | ~3 min |
+| confirm | 20M / 90 MB | 2 | 6000 | 10 MB | 90 MB | ~28 min |
+| curve | 20M / 500M tok | 1 | 15259 | 10 MB | 90 MB | ~34 min |
+| scale | 20M / 1B tok | 1 | 61035 | 10 MB | 90 MB | ~2.3 h |
+
+What cannot be shortened without changing the result:
+
+- the headline comparison: 2 seeds, the full rung, the full test;
+- the BPE baseline: a weak BPE overstates the pack win;
+- the exactness round-trip: cheap, always full;
+- the C 500M point: a shorter run is a different curve point;
+- the 1B: 8×A100; a screen cannot replace it.
+
+A screen that is not promoted is still evidence of ranking, not of the
+headline. The 1,024 2-seed result is a **confirm**, not a screen.
 
 ## 7. What this does not change
 

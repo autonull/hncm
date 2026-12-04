@@ -33,14 +33,13 @@ and the cross-domain control; the second 1,024 seed is running.
   The 5M / 9 MB text pilot was negative (`+0.0158`): the reversal is
   parameter-scale dependent. B took ~27 min, not 3.5 h. A2 (frozen copy)
   and A3 (BPE) still missing.
-- **Pack size is a lever at 20M / 90 MB text (1 seed):** 256 spans
-  `1.4732`, 1,024 spans `1.4542`, byte `1.5685`; charged `−0.0949` →
-  `−0.1123`. The extra 17.6 KB buys `−0.0174`. **4,096 spans is
-  `1.4542` — equal to 1,024** — and its 89,683 B adds `0.0080`, so
-  charged `1.4622` (`−0.1063`, worse). The size ladder **saturates at
-  1,024**. Packs are nested: the 256 pack is exactly the first 256
-  entries of the 1,024 pack, so a larger pack is an extension, not a new
-  induction.
+- **Pack size is a lever at 20M / 90 MB text (2 seeds):** 1,024
+  `1.4542/1.4542` vs byte `1.5685/1.5595`; charged `−0.1123/−0.1033`
+  (mean **−0.1078**). 256 `1.4732/1.4661`, charged mean `−0.0940`;
+  the extra 17.6 KB buys `−0.0138` mean. **4,096 spans is `1.4542`**
+  (1 seed, equal) and its 89,683 B charges `−0.1063` (worse). The size
+  ladder **saturates at 1,024**; the seed spread is under 0.001. Packs are
+  nested: the 256 pack is exactly the first 256 entries of the 1,024 pack.
 - **C curve (1 seed, text): the gap erodes monotonically.** At
   98M/250M/500M tokens, pack `1.4732 / 1.3436 / 1.2821` vs byte
   `1.5685 / 1.4144 / 1.3396`; charged `−0.0949 / −0.0704 / −0.0571`.
