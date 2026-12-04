@@ -55,8 +55,8 @@ A byte-native LM whose vocabulary is a learned pack beats a matched dense
 byte LM at 20M (14.4M in the `d384 l8` preset) on held-out text and code:
 text `1.4732` vs `1.5685` (charged `−0.0949`), code `1.0637` vs `1.1183`
 (`−0.0531`), two seeds, exact. At 5M the text win is absent (`+0.0158`
-at 9 MB); at 20M it is present at 90 MB. The C pilot (500M tokens)
-shrinks the gap to `−0.0571`, so the data scaling law is not supported;
+at 9 MB); at 20M it is present at 90 MB. The C curve (250M / 500M tokens)
+erodes the gap to `−0.0704 / −0.0571`, so the data scaling law is not supported;
 the paper is A+B. The pack is a text-domain vocabulary; on code it is
 generic (pack swap `+0.0033` at matched 32 MB).
 
@@ -190,7 +190,7 @@ These are design rules. Each one killed a simpler design.
 | A byte-native pack LM is charged-win at 5M / 32 MB: 1.2643 vs 1.3273, −0.0615, 2 seeds | `cml/reports/STRUCT-LMpack-256.md` | the pack is an LM vocabulary win |
 | The 5M text pilot loses at 9 MB (+0.0158); 20M wins: 1.4732 vs 1.5685, −0.0949 | `cml/reports/STRUCT-LMb1-text-s0.md` | the text reversal is parameter-scale dependent |
 | The 20M code win: 1.0637 vs 1.1183, −0.0531, 2 seeds | `cml/reports/STRUCT-LMb1-code-s0.md` | the reversal survives on code at 20M |
-| The 500M-token C pilot shrinks the gap to −0.0571 | `cml/reports/STRUCT-LMc1-text-500m-s0.md` | no data scaling law; the paper is A+B |
+| The 250M/500M C curve erodes the gap to −0.0704/−0.0571 | `cml/reports/STRUCT-LMc1-text-250m-s0.md`, `...-500m-s0.md` | no data scaling law; the paper is A+B |
 | Pack swap: the text pack wins text by 0.0509 at matched 32 MB; code is within 0.0033 | `cml/reports/STRUCT-LMx-text32-on-text-s0.md` | text is domain-specific; code is generic |
 
 The negative results are load-bearing: v6, v9, event-fill, zero-shot
@@ -406,8 +406,8 @@ tier holds at 5M but reverses at 20M on the same split (+0.123 charged;
 
 **Outcome (2026-12-04):** the A and B rungs pass: the byte-native LM
 with a learned pack wins charged bpb on text (`−0.0949`) and code
-(`−0.0531`) at 20M / 14.4M params, two seeds, exact. The C pilot
-shrinks the gap to `−0.0571` at 5× tokens, so the data scaling law is
+(`−0.0531`) at 20M / 14.4M params, two seeds, exact. The C curve
+erodes the gap to `−0.0704 / −0.0571` at 2.5/5.5 epochs, so the data scaling law is
 not supported; the paper is A+B. The pack is a text-domain vocabulary,
 generic on code (pack swap `+0.0033`). The full C (1B) is unrun.
 
@@ -443,7 +443,7 @@ repo 1.8871 vs 1.997), both exact.
 20M / 14.4M params on held-out text (`1.4732` vs `1.5685`, charged
 `−0.0949`) and code (`1.0637` vs `1.1183`, `−0.0531`), two seeds,
 exact; the 5M text arm is absent (`+0.0158`), so the reversal is
-parameter-scale dependent. The C pilot shrinks the gap to `−0.0571` at
+parameter-scale dependent. The C curve erodes the gap to `−0.0704 / −0.0571` at
 5× tokens; the data scaling law is not supported. The text pack is
 domain-specific (`+0.0509` at matched 32 MB); on code it is generic
 (`+0.0033`).
@@ -586,5 +586,5 @@ LM is not. E0 settled the difference for minutes, not weeks.
 - `cml/reports/STRUCT-LMa1-p256-s0.md` — the A seed-0 rerun.
 - `cml/reports/STRUCT-LMb1-text-s0.md` — the 20M text reversal.
 - `cml/reports/STRUCT-LMb1-code-s0.md` — the 20M code reversal.
-- `cml/reports/STRUCT-LMc1-text-500m-s0.md` — the C pilot, gap shrinks.
+- `cml/reports/STRUCT-LMc1-text-250m-s0.md` / `...-500m-s0.md` — the C curve, the gap erodes.
 - `cml/reports/STRUCT-LMx-text32-on-text-s0.md` — the matched pack swap.

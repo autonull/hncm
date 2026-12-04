@@ -87,7 +87,7 @@ They need a local run (`runs/` is gitignored); the recipes are in
 
 | product | directory | one line |
 |---|---|---|
-| struct-lm | [`struct-lm/`](struct-lm/README.md) | byte-native LM with a learned pack; charged −0.0949 text / −0.0531 code at 20M, 2 seeds; the C pilot shrinks the gap |
+| struct-lm | [`struct-lm/`](struct-lm/README.md) | byte-native LM with a learned pack; charged −0.0949 text / −0.0531 code at 20M, 2 seeds; the C curve erodes the gap |
 
 ### 2.4 Not productized
 
@@ -119,7 +119,7 @@ They need a local run (`runs/` is gitignored); the recipes are in
 | `pointer-adapt` | adaptation | payload bpb | repo **1.625 -> 1.287** (-21%); code -0.006 | the base run, no fit | yes | 34 s, 1k steps | shipped |
 | `pointer-novelty` | telemetry | payload bpb | **4.11** OOD vs 1.59-1.81 in-domain (2.27x) | in-domain slice | yes | one encode pass | shipped |
 | `pointer-pack` | data ops | retired ids / mismatches | 0 mismatches; retired ids never parse | none | yes | CPU | shipped |
-| `struct-lm` | research | charged bpb | text **1.4732** vs 1.5685; code **1.0637** vs 1.1183 | byte-only at equal params/data/steps | yes | GPU, ~27 min, 2 seeds | prototype; the C pilot shrinks the gap |
+| `struct-lm` | research | charged bpb | text **1.4732** vs 1.5685; code **1.0637** vs 1.1183 | byte-only at equal params/data/steps | yes | GPU, ~27 min, 2 seeds | prototype; the C curve erodes the gap |
 
 ## 4. Study paths
 
@@ -134,7 +134,7 @@ They need a local run (`runs/` is gitignored); the recipes are in
 - **Can it generate or adapt?** `pointer-complete` (sound, statements
   after a fit), `pointer-adapt` (34 s domain fit), `copy-lm` and
   `template-pack` (research).
-- **Does a learned vocabulary win?** `struct-lm` (A+B pass, the C pilot
+- **Does a learned vocabulary win?** `struct-lm` (A+B pass, the C curve
   negative; text-domain-specific, generic on code).
 - **Is it a data edit?** `pointer-pack`, `template-pack` diff, `delta`.
 
@@ -228,7 +228,7 @@ a strong negative with reusable products.
 
 ### P10 — Byte-native pack LM
 
-**Status:** prototype. **Gate:** A and B pass; the C pilot is negative.
+**Status:** prototype. **Gate:** A and B pass; the C curve is negative.
 **Surface:** `cml struct-pack`, `cml struct-lm`. **Measured:** A 5M /
 32 MB code `1.2643` vs `1.3273` (charged `−0.0615`); B 20M / 14.4M
 params text `1.4732` vs `1.5685` (`−0.0949`), code `1.0637` vs `1.1183`
@@ -242,7 +242,7 @@ matched 32 MB); on code it is generic (`+0.0033`).
 | phase | ships | gate | status |
 |---|---|---|---|
 | now | P1 codec, P2 adapter, P3 provenance, P4 completion, P6 memory, P8 novelty | E0–E2 | shipped |
-| now | P10 struct-lm prototype | A+B pass; the C pilot negative | prototype |
+| now | P10 struct-lm prototype | A+B pass; the C curve negative | prototype |
 | E1 | P7 arity-n codec | G4 | gated |
 | E3 | P9 benchmark + paper | E3 + second seed | planned |
 
@@ -265,7 +265,7 @@ one cortex, one pack, and one forward pass.**
 
 The pack LM is a second, separate line: a byte-level transformer whose
 vocabulary is a learned pack. It passes at 20M on text and code; the C
-pilot shrinks the gap. The two lines share the pack format and the exact
+curve erodes the gap. The two lines share the pack format and the exact
 span expansion.
 
 What it is not:
@@ -273,7 +273,7 @@ What it is not:
 - Not a quality LM *for the pointer*: parity is falsified at 20M (code
   +0.123, text +0.127); free-running diverges in ~2 events. The
   byte-native pack LM is the exception: B passes at 20M (−0.0949 text,
-  −0.0531 code, 2 seeds); the C pilot shrinks the gap, so it is not a
+  −0.0531 code, 2 seeds); the C curve erodes the gap, so it is not a
   scale claim.
 - Not compression: the pointer codec is 14.6% larger than xz and
   11,000x slower.
@@ -315,7 +315,7 @@ new research axis.**
 | compression / speed | familiar products | 14.6% larger than xz, 11,000x slower; claims dead | **no** |
 
 **P10 updates the decision.** The byte-native pack LM passes at 20M on
-text (`−0.0949`) and code (`−0.0531`), two seeds; the C pilot shrinks
+text (`−0.0949`) and code (`−0.0531`), two seeds; the C curve erodes
 the gap, so the data axis is not a scaling law. The pack is
 text-domain-specific; on code it is generic.
 
@@ -362,7 +362,7 @@ uv run cml struct-lm --corpus enwik8_100m \
 
 - "Beats GPT" or any frontier-scale claim.
 - A *pointer* text win before E3. The pack LM's text win is P10 at 20M
-  / 90 MB; the C pilot shrinks the gap.
+  / 90 MB; the C curve erodes the gap.
 - A scale claim from the pack LM before the full C (1B).
 - A compression ratio as the product.
 - A pack install result without a LoRA baseline and wall-clock.

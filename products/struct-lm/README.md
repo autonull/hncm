@@ -12,7 +12,8 @@ third is a negative pilot:
 | A: 5M / 32 MB code | bpb | 1.2643 | 1.3273 | **−0.0615** |
 | B: 20M / 90 MB text | bpb | 1.4732 | 1.5685 | **−0.0949** |
 | B: 20M / 32 MB code | bpb | 1.0637 | 1.1183 | **−0.0531** |
-| C pilot: 500M tok text | bpb | 1.2821 | 1.3396 | −0.0571 |
+| C: 250M tok text | bpb | 1.3436 | 1.4144 | −0.0704 |
+| C: 500M tok text | bpb | 1.2821 | 1.3396 | −0.0571 |
 
 A and B are two seeds; every report round-trips its test digest exactly.
 The `d384 l8` preset is 14.4M params, not the nominal 20M.
@@ -58,8 +59,9 @@ i.e. 133-140% of the trained gain. The install costs ~90-110 s, not 34 s.
   (generic). The 90 MB text pack's code gain was induction size.
 - The 5M / 9 MB text arm **loses** (`+0.0158`); the reversal is
   parameter-scale dependent.
-- The C pilot **shrinks** the gap by 40% at 5x tokens. The data scaling
-  law is not supported; the paper is A+B. The full C (1B) is unrun.
+- The C curve **erodes** the gap: `−0.0949 → −0.0704 → −0.0571` at 1 /
+  2.5 / 5.5 epochs; the erosion slows but does not reverse. The full C
+  (1B) is unrun; the paper is A+B.
 - A2 (frozen copy) and A3 (BPE) are not run; `bpe-lm` does not exist.
 - One seed at C; A and B have two.
 
@@ -68,8 +70,8 @@ i.e. 133-140% of the trained gain. The install costs ~90-110 s, not 34 s.
 - **Acceptance:** charged ≤ byte −0.03 on code, −0.01 on text, 2 seeds,
   exact round-trip.
 - **Baseline:** the byte-only control at the same params, data, and steps.
-- **Cost:** A ~14 min, B ~27 min on one 3080; C pilot ~68 min.
-- **Fair read:** A+B pass; the C pilot is negative; this is not a scale
+- **Cost:** A ~14 min, B ~27 min on one 3080; C curve ~17/34/68 min.
+- **Fair read:** A+B pass; the C curve is negative; this is not a scale
   claim.
 - **Evidence:** `cml/reports/STRUCT-LMpack-256.md`,
   `STRUCT-LMb1-text-s0.md`, `STRUCT-LMb1-code-s0.md`,
